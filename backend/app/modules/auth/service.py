@@ -1,0 +1,28 @@
+import uuid
+from datetime import timedelta
+from email.message import EmailMessage
+import aiosmtplib
+from sqlalchemy import update
+from app.core.config import settings
+from app.core.security import opaque,digest,now,access
+from app.db.models import RefreshToken
+async def send_token(db,user,model,path):
+    raw=opaque()
+    db.add(model(user_id=user.id, token_hash=digest(raw),expires_at=now()+timedelta(hours=1)))
+    msg=EmailMessage()
+    msg["From"]=settings().email_from
+    msg["To"]=user.email
+    msg["Subject"]="Campus account action"
+    msg.set_content(f"Open {settings().frontend_url}/{path}#token={raw} to continue. This link expires in one hour.")
+    await aiosmtplib.send(msg,hostname=settings().smtp_host,port=settings().smtp_port,username=settings().smtp_username or None,password=settings().smtp_password or None,start_tls=settings().app_env=="production",timeout=10)
+async def issue(db,response,user,family=None):
+    raw=opaque()
+    token=RefreshToken(user_id=user.id, token_hash=digest(raw),family_id=family or uuid.uuid4(),expires_at=now()+timedelta(days=settings().jwt_refresh_token_expire_days))
+    db.add(token)
+    await db.flush()
+    secure=settings().app_env=="production"
+    response.set_cookie("access_token",access(user.id,token.id),httponly=True,secure=secure,samesite="lax",max_age=settings().jwt_access_token_expire_minutes*60)
+    response.set_cookie("refresh_token",raw,httponly=True,secure=secure,samesite="lax",max_age=settings().jwt_refresh_token_expire_days*86400)
+    response.set_cookie("csrf_token",opaque(),httponly=False,secure=secure,samesite="lax",max_age=settings().jwt_refresh_token_expire_days*86400)
+async def revoke(db,user_id):
+    await db.execute(update(RefreshToken).where(RefreshToken.user_id==user_id).values(revoked_at=now()))

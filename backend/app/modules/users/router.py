@@ -1,0 +1,52 @@
+import uuid
+from fastapi import APIRouter,Depends,HTTPException
+from pydantic import Field
+from sqlalchemy import select,update
+from app.db.session import session
+from app.db.models import User,Membership,MembershipRole,Role,RefreshToken
+from app.dependencies.auth import current
+from app.modules.auth.schemas import Input,Change
+from app.modules.auth.service import revoke
+from app.core.security import hasher,verify,now
+router=APIRouter(prefix="/users",tags=["Users"])
+class Profile(Input):
+    first_name: str = Field(min_length=1,max_length=80)
+    last_name: str = Field(min_length=1,max_length=80)
+    phone: str | None = Field(default=None,max_length=30)
+def public(user):
+    return {key:getattr(user,key) for key in ("id","first_name","last_name","email","phone","email_verified_at")}
+@router.get("/me")
+async def me(user=Depends(current)): return public(user)
+@router.patch("/me")
+async def edit(body:Profile,user=Depends(current)):
+    for key,value in body.model_dump().items(): setattr(user,key,value)
+    return public(user)
+@router.post("/me/change-password")
+async def change(body:Change,user=Depends(current),db=Depends(session)):
+    if not verify(body.current_password,user.password_hash): raise HTTPException(400,"Invalid current password")
+    user.password_hash=hasher.hash(body.password)
+    await revoke(db,user.id)
+    return {"message":"Password changed. Sign in again."}
+@router.get("/me/memberships")
+async def memberships(user=Depends(current),db=Depends(session)):
+    rows=(await db.scalars(select(Membership).where(Membership.user_id==user.id))).all()
+    result=[]
+    for row in rows:
+        roles=(await db.scalars(select(Role.name).join(MembershipRole).where(MembershipRole.membership_id==row.id))).all()
+        result.append({"id":row.id,"institution_id":row.institution_id,"status":row.status,"roles":roles})
+    return result
+@router.get("/me/sessions")
+async def sessions(user=Depends(current),db=Depends(session)):
+    rows=(await db.scalars(select(RefreshToken).where(RefreshToken.user_id==user.id,RefreshToken.revoked_at.is_(None),RefreshToken.consumed_at.is_(None),RefreshToken.expires_at>now()))).all()
+    return [{"id":r.id,"created_at":r.created_at,"expires_at":r.expires_at} for r in rows]
+@router.delete("/me/sessions/{id}")
+async def remove(id:uuid.UUID,user=Depends(current),db=Depends(session)):
+    row=await db.get(RefreshToken,id)
+    if not row or row.user_id!=user.id: raise HTTPException(404,"Session not found")
+    await db.execute(update(RefreshToken).where(RefreshToken.family_id==row.family_id).values(revoked_at=now()))
+    return {"message":"Session revoked"}
+@router.post("/me/deactivate")
+async def deactivate(user=Depends(current),db=Depends(session)):
+    user.status="deactivated"
+    await revoke(db,user.id)
+    return {"message":"Account deactivated"}

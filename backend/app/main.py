@@ -1,0 +1,52 @@
+import secrets,time
+from collections import defaultdict,deque
+from fastapi import FastAPI,Request,HTTPException
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from app.core.config import settings
+from app.core.exceptions import error
+from app.db.session import engine
+from app.modules.auth.router import router as auth
+from app.modules.users.router import router as users
+from app.modules.institutions.router import router as institutions
+from app.modules.administration.router import router as administration
+app=FastAPI(title="Campus Foundation",version="0.1.0")
+for router in (auth,users,institutions,administration): app.include_router(router,prefix="/api/v1")
+attempts=defaultdict(deque)
+@app.middleware("http")
+async def security(request:Request,call_next):
+    if request.method not in ("GET","HEAD","OPTIONS"):
+        origin=request.headers.get("origin")
+        if origin and origin!=settings().frontend_url: return error(403,"csrf","Invalid origin")
+        if request.cookies.get("access_token") or request.cookies.get("refresh_token"):
+            cookie=request.cookies.get("csrf_token","")
+            if not cookie or not secrets.compare_digest(cookie,request.headers.get("x-csrf-token","")): return error(403,"csrf","Invalid CSRF token")
+    if request.url.path.startswith("/api/v1/auth/") and request.method=="POST":
+        key=(request.client.host,request.url.path)
+        stamp=time.monotonic()
+        queue=attempts[key]
+        while queue and queue[0]<stamp-900: queue.popleft()
+        if len(queue)>=20: return error(429,"rate_limit","Try again later")
+        queue.append(stamp)
+        if len(attempts)>10000:
+            for old in list(attempts):
+                if not attempts[old] or attempts[old][-1]<stamp-900: del attempts[old]
+    response=await call_next(request)
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Referrer-Policy"]="no-referrer"
+    response.headers["Cache-Control"]="no-store"
+    return response
+@app.exception_handler(HTTPException)
+async def http_error(request,exc): return error(exc.status_code,"request_error",str(exc.detail))
+@app.exception_handler(RequestValidationError)
+async def validation_error(request,exc): return error(422,"validation_error","Check the submitted fields")
+@app.exception_handler(IntegrityError)
+async def conflict(request,exc): return error(409,"conflict","Resource already exists or conflicts with current state")
+@app.get("/health",tags=["Health"])
+async def health(): return {"status":"ok"}
+@app.get("/ready",tags=["Health"])
+async def ready():
+    async with engine.connect() as connection:
+        await connection.execute(text("SELECT 1 FROM alembic_version"))
+    return {"status":"ready"}

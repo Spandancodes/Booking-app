@@ -1,0 +1,11 @@
+# Security and production gates
+
+Student profiles are private by default. There is no public student directory. Only the authenticated owner receives their email and phone through the profile API. Dates of birth are not collected by the current forms or exposed by APIs. Membership administrators receive identifiers and membership statuses, not student contact information. Verification requests contain no uploaded documents; document upload/access is intentionally unsupported.
+
+Before a production launch involving children, obtain jurisdiction-specific advice on minimum ages, guardian identity and consent, consent withdrawal, retention, deletion/export, school agreements, safeguarding, moderation and incident response. Age and guardian consent workflows are **not implemented**; do not open registration to children in production until these gates are resolved. The schema avoids unnecessary birth date collection, but eligibility policy and consent evidence need a reviewed design.
+
+Additional unfinished gates: full PostgreSQL migration and concurrency testing; full browser acceptance suite; live Google OAuth validation; validated SMTP operation; dependency/security review and a Python lockfile; distributed/edge rate limiting; strict deployment proxy configuration; comprehensive audit coverage and retention policy; backup/restore exercise; production administrator provisioning process. Seed/bootstrap commands refuse production. SMTP links must use the HTTPS frontend origin.
+
+Never log email links or passwords. Proxy logs should exclude query strings on future OAuth callbacks. Sensitive fields are excluded from user response serializers. Database credentials must only be available to trusted operators. Current verification grants admin access after a platform operator reviews the institution outside this application; no identity proof upload is provided.
+
+Frontend npm audit currently reports 3 findings in Vitest test tooling, including 2 critical transitive findings. Upgrade remediation was attempted but blocked by registry DNS resolution. Do not expose development test servers; resolve these dependencies before CI/production sign-off. A committed npm lockfile makes the current dependency tree reproducible.
