@@ -7,7 +7,7 @@ from app.dependencies.auth import platform
 from app.modules.institutions.router import serialize
 router=APIRouter(prefix="/admin",tags=["Administration"])
 @router.get("/verification-requests")
-async def listing(offset:int=Query(default=0,ge=0),limit:int=Query(default=20,ge=1,le=100),user=Depends(platform),db=Depends(session)):
+async def listing(offset:int=Query(default=0,ge=0),limit:int=Query(default=20,ge=1,le=100),user=Depends(platform),db=Depends(session, scope="function")):
     return [serialize(r) for r in (await db.scalars(select(VerificationRequest).order_by(VerificationRequest.created_at).offset(offset).limit(limit))).all()]
 async def decide(db,user,id,status):
     row=await db.scalar(select(VerificationRequest).where(VerificationRequest.id==id).with_for_update())
@@ -25,6 +25,6 @@ async def decide(db,user,id,status):
     db.add(AuditLog(actor_id=user.id,action="institution."+status,resource_id=row.institution_id))
     return serialize(row)
 @router.post("/verification-requests/{id}/approve")
-async def approve(id:uuid.UUID,user=Depends(platform),db=Depends(session)): return await decide(db,user,id,"approved")
+async def approve(id:uuid.UUID,user=Depends(platform),db=Depends(session, scope="function")): return await decide(db,user,id,"approved")
 @router.post("/verification-requests/{id}/reject")
-async def reject(id:uuid.UUID,user=Depends(platform),db=Depends(session)): return await decide(db,user,id,"rejected")
+async def reject(id:uuid.UUID,user=Depends(platform),db=Depends(session, scope="function")): return await decide(db,user,id,"rejected")

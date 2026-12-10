@@ -1,13 +1,29 @@
 let refreshing: Promise<void> | null = null;
 function csrf(){return document.cookie.split('; ').find(v=>v.startsWith('csrf_token='))?.slice(11)||'';}
 export class ApiError extends Error {constructor(public status:number,message:string){super(message);}}
+
+async function refreshOnce(observedCsrf:string){
+ const rotate=async()=>{
+  // Another request or tab may already have replaced this session's cookies.
+  if(csrf()!==observedCsrf)return;
+  await api('/auth/refresh','POST',undefined,false);
+ };
+ if(typeof navigator!=='undefined'&&navigator.locks){
+  await navigator.locks.request('campus-session-refresh',rotate);
+ }else await rotate();
+}
+
 export async function api<T=Record<string,unknown>>(path:string,method='GET',body?:unknown,retry=true):Promise<T>{
- const response=await fetch('/api/v1'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf()},body:body===undefined?undefined:JSON.stringify(body)});
+ const observedCsrf=csrf();
+ const response=await fetch('/api/v1'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':observedCsrf},body:body===undefined?undefined:JSON.stringify(body)});
  if(response.status===401&&retry&&!path.startsWith('/auth/')){
-  refreshing??=api('/auth/refresh','POST',undefined,false).then(()=>{}).finally(()=>{refreshing=null;});
-  await refreshing;return api<T>(path,method,body,false);
+  refreshing??=refreshOnce(observedCsrf).finally(()=>{refreshing=null;});
+  await refreshing;
+  return api<T>(path,method,body,false);
  }
- const data=await response.json();
- if(!response.ok)throw new ApiError(response.status,data.error?.message||'Request failed');
+ // Proxy failures can be HTML. Do not display a raw response body to the user.
+ const data=await response.json().catch(()=>null);
+ if(!response.ok)throw new ApiError(response.status,data?.error?.message||'Request failed. Please try again.');
+ if(data===null)throw new ApiError(502,'Invalid server response. Please try again.');
  return data as T;
 }

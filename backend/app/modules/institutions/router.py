@@ -4,27 +4,28 @@ from sqlalchemy import select,delete
 from app.db.session import session
 from app.db.models import Institution,Membership,MembershipRole,Role,StudentProfile,StudentEnrollment,VerificationRequest,AuditLog
 from app.dependencies.auth import verified,authorize
+from app.modules.auth.service import lock_user
 from .schemas import InstitutionInput,Enrollment,Roles
 router=APIRouter(tags=["Institutions"])
 def serialize(row): return {c.name:getattr(row,c.name) for c in row.__table__.columns}
 @router.get("/institutions")
-async def listing(q:str=Query(default="",max_length=100),offset:int=Query(default=0,ge=0),limit:int=Query(default=20,ge=1,le=100),db=Depends(session)):
+async def listing(q:str=Query(default="",max_length=100),offset:int=Query(default=0,ge=0),limit:int=Query(default=20,ge=1,le=100),db=Depends(session, scope="function")):
     rows=(await db.scalars(select(Institution).where(Institution.verification_status=="approved",Institution.name.ilike("%"+q+"%")).order_by(Institution.name,Institution.id).offset(offset).limit(limit))).all()
     return [serialize(r) for r in rows]
 @router.get("/institutions/{id}")
-async def detail(id:uuid.UUID,db=Depends(session)):
+async def detail(id:uuid.UUID,db=Depends(session, scope="function")):
     row=await db.get(Institution,id)
     if not row or row.verification_status!="approved": raise HTTPException(404,"Institution not found")
     return serialize(row)
 @router.post("/institutions",status_code=201)
-async def create(body:InstitutionInput,user=Depends(verified),db=Depends(session)):
+async def create(body:InstitutionInput,user=Depends(verified),db=Depends(session, scope="function")):
     row=Institution(**body.model_dump(mode="json"))
     db.add(row)
     await db.flush()
     db.add(VerificationRequest(institution_id=row.id,requested_by=user.id))
     return serialize(row)
 @router.patch("/institutions/{id}")
-async def edit(id:uuid.UUID,body:InstitutionInput,user=Depends(verified),db=Depends(session)):
+async def edit(id:uuid.UUID,body:InstitutionInput,user=Depends(verified),db=Depends(session, scope="function")):
     await authorize(db,user,id,"institution.manage")
     row=await db.get(Institution,id)
     if not row: raise HTTPException(404,"Institution not found")
@@ -32,7 +33,8 @@ async def edit(id:uuid.UUID,body:InstitutionInput,user=Depends(verified),db=Depe
     db.add(AuditLog(actor_id=user.id,action="institution.updated",resource_id=id))
     return serialize(row)
 @router.post("/institutions/{id}/join",status_code=201)
-async def join(id:uuid.UUID,body:Enrollment,user=Depends(verified),db=Depends(session)):
+async def join(id:uuid.UUID,body:Enrollment,user=Depends(verified),db=Depends(session, scope="function")):
+    await lock_user(db,user.id)
     row=await db.get(Institution,id)
     if not row or row.verification_status!="approved": raise HTTPException(404,"Institution not found")
     if await db.scalar(select(Membership).where(Membership.user_id==user.id,Membership.institution_id==id)): raise HTTPException(409,"Membership already exists")
@@ -46,7 +48,7 @@ async def join(id:uuid.UUID,body:Enrollment,user=Depends(verified),db=Depends(se
     db.add(StudentEnrollment(membership_id=membership.id,**body.model_dump(exclude={"education_level"})))
     return serialize(membership)
 @router.get("/institutions/{id}/members")
-async def members(id:uuid.UUID,offset:int=Query(default=0,ge=0),limit:int=Query(default=20,ge=1,le=100),user=Depends(verified),db=Depends(session)):
+async def members(id:uuid.UUID,offset:int=Query(default=0,ge=0),limit:int=Query(default=20,ge=1,le=100),user=Depends(verified),db=Depends(session, scope="function")):
     await authorize(db,user,id)
     # Contact information and academic records intentionally excluded.
     return [serialize(r) for r in (await db.scalars(select(Membership).where(Membership.institution_id==id).order_by(Membership.created_at).offset(offset).limit(limit))).all()]
@@ -56,21 +58,21 @@ async def get_membership(db,user,id):
     await authorize(db,user,row.institution_id)
     return row
 @router.post("/memberships/{id}/approve")
-async def approve(id:uuid.UUID,user=Depends(verified),db=Depends(session)):
+async def approve(id:uuid.UUID,user=Depends(verified),db=Depends(session, scope="function")):
     row=await get_membership(db,user,id)
     if row.status!="pending": raise HTTPException(409,"Membership is not pending")
     row.status="active"
     db.add(AuditLog(actor_id=user.id,action="membership.approved",resource_id=id))
     return serialize(row)
 @router.post("/memberships/{id}/reject")
-async def reject(id:uuid.UUID,user=Depends(verified),db=Depends(session)):
+async def reject(id:uuid.UUID,user=Depends(verified),db=Depends(session, scope="function")):
     row=await get_membership(db,user,id)
     if row.status!="pending": raise HTTPException(409,"Membership is not pending")
     row.status="rejected"
     db.add(AuditLog(actor_id=user.id,action="membership.rejected",resource_id=id))
     return serialize(row)
 @router.post("/memberships/{id}/roles")
-async def roles(id:uuid.UUID,body:Roles,user=Depends(verified),db=Depends(session)):
+async def roles(id:uuid.UUID,body:Roles,user=Depends(verified),db=Depends(session, scope="function")):
     row=await get_membership(db,user,id)
     if row.status!="active" or row.user_id==user.id: raise HTTPException(403,"Cannot modify these roles")
     await db.execute(delete(MembershipRole).where(MembershipRole.membership_id==id))

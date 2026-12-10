@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     def production(self):
         if self.app_env == "production" and ("development" in self.jwt_secret or not self.frontend_url.startswith("https://")):
             raise ValueError("Production requires a unique secret and HTTPS frontend")
+        if self.app_env == "production" and ("replace-with" in self.jwt_secret or self.jwt_secret.startswith("test-")):
+            raise ValueError("Production requires a non-placeholder JWT secret")
+        if self.app_env == "test":
+            from app.core.testing import require_test_database
+            require_test_database(self.database_url)
         return self
 
 @lru_cache

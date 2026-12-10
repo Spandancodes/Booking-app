@@ -17,14 +17,19 @@ attempts=defaultdict(deque)
 @app.middleware("http")
 async def security(request:Request,call_next):
     if request.method not in ("GET","HEAD","OPTIONS"):
+        if request.headers.get("sec-fetch-site") == "cross-site": return error(403,"csrf","Cross-site request denied")
         origin=request.headers.get("origin")
         if origin and origin!=settings().frontend_url: return error(403,"csrf","Invalid origin")
         if request.cookies.get("access_token") or request.cookies.get("refresh_token"):
             cookie=request.cookies.get("csrf_token","")
             if not cookie or not secrets.compare_digest(cookie,request.headers.get("x-csrf-token","")): return error(403,"csrf","Invalid CSRF token")
-    if request.url.path.startswith("/api/v1/auth/") and request.method=="POST":
+    if request.url.path.startswith("/api/v1/auth/") and request.method=="POST" and request.url.path not in ("/api/v1/auth/logout", "/api/v1/auth/refresh"):
         key=(request.client.host,request.url.path)
         stamp=time.monotonic()
+        if key not in attempts and len(attempts)>=10000:
+            for old in list(attempts):
+                if not attempts[old] or attempts[old][-1]<stamp-900: del attempts[old]
+            if len(attempts)>=10000: return error(429,"rate_limit","Try again later")
         queue=attempts[key]
         while queue and queue[0]<stamp-900: queue.popleft()
         if len(queue)>=20: return error(429,"rate_limit","Try again later")

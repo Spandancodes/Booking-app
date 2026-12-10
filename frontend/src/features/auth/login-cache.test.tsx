@@ -1,0 +1,20 @@
+import React from 'react';
+import {it,expect,vi} from 'vitest';
+import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {AuthForm} from './form';
+const {push}=vi.hoisted(()=>({push:vi.fn()}));
+vi.mock('next/navigation',()=>({useRouter:()=>({push})}));
+vi.mock('@/services/api',()=>({api:vi.fn(async()=>({message:'Signed in'}))}));
+it('clears previous-user private data before navigating after login',async()=>{
+ const client=new QueryClient();
+ client.setQueryData(['memberships'],[{institution_id:'previous-user-institution'}]);
+ client.setQueryData(['me'],{email:'previous@example.org'});
+ render(<QueryClientProvider client={client}><AuthForm mode="login"/></QueryClientProvider>);
+ fireEvent.change(screen.getByLabelText('email'),{target:{value:'current@example.org'}});
+ fireEvent.change(screen.getByLabelText('password'),{target:{value:'current-password-123'}});
+ fireEvent.click(screen.getByRole('button',{name:'Continue'}));
+ await waitFor(()=>expect(push).toHaveBeenCalledWith('/onboarding'));
+ expect(client.getQueryData(['memberships'])).toBeUndefined();
+ expect(client.getQueryData(['me'])).toBeUndefined();
+});

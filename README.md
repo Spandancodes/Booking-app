@@ -2,7 +2,7 @@
 
 An initial implementation of user authentication, private profiles, institutions and scoped memberships. Existing `test.py` is preserved. No event, ticketing or payment modules are included.
 
-**Status: implementation is not acceptance-verified.** Python dependency installation failed on DNS resolution and Docker daemon access was denied. Frontend typecheck, lint, production build and 3 unit tests passed. Backend tests, migrations, Docker runtime and browser E2E remain unverified. See [progress](docs/development-progress.md).
+**Status: Phase 1 acceptance is pending.** Phase 1.1 adds isolated PostgreSQL/API/browser test infrastructure and security hardening. Frontend lint, typecheck, unit tests and build pass; the mandatory backend and E2E suites are blocked in the latest session by Docker permissions and dependency registry DNS failures. See the [acceptance matrix](docs/phase-1-acceptance.md) and [engineering walkthrough](docs/engineering-walkthrough.md).
 
 ## Start
 
@@ -32,7 +32,7 @@ cd backend
 uv sync
 # Set DATABASE_URL and JWT_SECRET for CLI/API commands.
 uv run alembic upgrade head
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --no-access-log
 # Create a separate PostgreSQL database campus_test; never point tests at campus.
 TEST_DATABASE_URL=postgresql+asyncpg://USER:PASSWORD@HOST:5432/campus_test uv run pytest -q
 cd ../frontend
@@ -41,8 +41,9 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
-# Start the real application with SMTP before running:
-E2E_MAILPIT_URL=http://localhost:8025 npm run test:e2e
+# From repository root, run the real isolated API/PostgreSQL/Mailpit browser stack:
+cd ..
+./scripts/test-acceptance.sh
 ```
 
 Production requires unique credentials, HTTPS, production APP_ENV and working SMTP with STARTTLS. Do not deploy this foundation before completing [security gates](docs/security.md). Google OAuth is disabled without credentials and has not been live-tested. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI, register that exact callback with Google, and restart the backend to enable it. Existing local accounts are not automatically linked.

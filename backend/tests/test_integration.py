@@ -7,38 +7,6 @@ import pytest
 from sqlalchemy import select,text
 from sqlalchemy.engine import make_url
 
-@pytest.fixture
-async def client(monkeypatch):
-    url=os.getenv("TEST_DATABASE_URL")
-    if not url: pytest.skip("TEST_DATABASE_URL is required; no development DB fallback")
-    assert make_url(url).database.endswith("_test"), "Refusing destructive tests outside *_test"
-    monkeypatch.setenv("DATABASE_URL",url)
-    monkeypatch.setenv("JWT_SECRET","test-only-secret-with-more-than-32-characters")
-    from app.core.config import settings
-    settings.cache_clear()
-    from app.db.session import engine
-    from app.db.base import Base
-    import app.db.models
-    from app.main import app,attempts
-    from httpx import AsyncClient,ASGITransport
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
-        await connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
-    # Test the actual frozen migration, not metadata.create_all.
-    process=await asyncio.create_subprocess_exec(sys.executable,"-m","alembic","upgrade","head",cwd=Path(__file__).resolve().parents[1],env={**os.environ,"DATABASE_URL":url,"JWT_SECRET":"test-only-secret-with-more-than-32-characters"})
-    assert await process.wait()==0
-    async with engine.begin() as connection:
-        await connection.execute(text("DELETE FROM role_permissions"))
-        await connection.execute(text("DELETE FROM roles"))
-        await connection.execute(text("DELETE FROM permissions"))
-    attempts.clear()
-    monkeypatch.setattr("app.modules.auth.service.aiosmtplib.send",AsyncMock())
-    async with AsyncClient(transport=ASGITransport(app=app),base_url="http://test") as c:
-        yield c
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
-    await engine.dispose()
-
 async def post(client,path,body=None):
     return await client.post('/api/v1'+path,json=body,headers={'X-CSRF-Token':client.cookies.get('csrf_token','')})
 

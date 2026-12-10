@@ -1,0 +1,77 @@
+# Standalone test stack: no development volumes, ports, credentials or env-file interpolation.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: campus_test
+      POSTGRES_PASSWORD: isolated-test-only
+      POSTGRES_DB: campus_test
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U campus_test -d campus_test']
+      interval: 2s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.27
+  backend:
+    build:
+      context: ./backend
+      target: test
+    environment: &test_env
+      APP_ENV: test
+      DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres:5432/campus_test
+      TEST_DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres:5432/campus_test
+      JWT_SECRET: test-only-secret-with-more-than-32-characters
+      FRONTEND_URL: http://frontend:3000
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      GOOGLE_CLIENT_ID: ''
+      GOOGLE_CLIENT_SECRET: ''
+    command: [sh, -c, 'alembic upgrade head && python -m scripts.seed_acceptance && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log']
+    depends_on:
+      postgres: {condition: service_healthy}
+      mailpit: {condition: service_started}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"]
+      interval: 2s
+      retries: 30
+  backend-tests:
+    build:
+      context: ./backend
+      target: test
+    environment:
+      <<: *test_env
+      # Separate database instance for destructive pytest cleanup.
+      DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_unit_test
+      TEST_DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_unit_test
+    command: [pytest, -q]
+    depends_on:
+      postgres-unit: {condition: service_healthy}
+  postgres-unit:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: campus_test
+      POSTGRES_PASSWORD: isolated-test-only
+      POSTGRES_DB: campus_unit_test
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U campus_test -d campus_unit_test']
+      interval: 2s
+      retries: 30
+  frontend:
+    build: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+    depends_on:
+      backend: {condition: service_healthy}
+  e2e:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.e2e
+    environment:
+      E2E_URL: http://frontend:3000
+      E2E_MAILPIT_URL: http://mailpit:8025
+      E2E_ISOLATED: '1'
+    depends_on:
+      frontend: {condition: service_started}
+    command: [npm, run, test:e2e]

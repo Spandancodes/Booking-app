@@ -6,7 +6,7 @@ from app.db.session import session
 from app.core.config import settings
 from app.core.security import now
 from app.db.models import User, RefreshToken, Role, PlatformUserRole, Membership, MembershipRole, RolePermission, Permission
-async def current(request: Request, db=Depends(session)):
+async def current(request: Request, db=Depends(session, scope="function")):
     try:
         claims=jwt.decode(request.cookies.get("access_token", ""), settings().jwt_secret, algorithms=["HS256"], options={"require":["exp","sub","sid","type"]})
         if claims["type"] != "access": raise ValueError()
@@ -21,7 +21,7 @@ async def verified(user=Depends(current)):
     return user
 async def is_platform(db, user):
     return bool(await db.scalar(select(PlatformUserRole.user_id).join(Role).where(PlatformUserRole.user_id==user.id, Role.name=="platform_admin")))
-async def platform(user=Depends(verified), db=Depends(session)):
+async def platform(user=Depends(verified), db=Depends(session, scope="function")):
     if not await is_platform(db,user): raise HTTPException(403,"Permission denied")
     return user
 async def authorize(db, user, institution_id, permission="members.manage"):

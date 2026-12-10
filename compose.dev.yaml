@@ -5,6 +5,9 @@ services:
     depends_on:
       mailpit: {condition: service_started}
   frontend:
+    build:
+      context: ./frontend
+      target: build
     command: npm run dev -- --hostname 0.0.0.0
     volumes: ['./frontend/src:/app/src']
   mailpit:
