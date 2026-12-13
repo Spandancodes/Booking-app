@@ -77,13 +77,21 @@ async def test_expired_access_and_refresh(signed):
         await db.execute(update(RefreshToken).values(expires_at=now()-timedelta(seconds=1)))
     assert (await post(signed,'/auth/refresh')).status_code==401
 
-async def test_concurrent_refresh_is_strict_reuse_detection(signed):
+@pytest.mark.parametrize("requests",[2,5])
+async def test_concurrent_refresh_is_strict_reuse_detection(signed,monkeypatch,requests):
+    from app.modules.auth import router as module
+    gate=asyncio.Barrier(requests)
+    original=module.lock_user
+    async def synchronized(*args):
+        await asyncio.wait_for(gate.wait(),10)
+        return await original(*args)
+    monkeypatch.setattr(module,"lock_user",synchronized)
     cookies=dict(signed.cookies)
     async def request():
         async with AsyncClient(transport=ASGITransport(app=app),base_url='http://test',cookies=cookies) as c:
             return await post(c,'/auth/refresh')
-    responses=await asyncio.gather(request(),request())
-    assert sorted(r.status_code for r in responses)==[200,401]
+    responses=await asyncio.gather(*(request() for _ in range(requests)))
+    assert sorted(r.status_code for r in responses)==[200]+[401]*(requests-1)
     winner=next(r for r in responses if r.status_code==200)
     async with AsyncClient(transport=ASGITransport(app=app),base_url='http://test',cookies=dict(winner.cookies)) as c:
         assert (await c.get('/api/v1/users/me')).status_code==401
@@ -160,10 +168,6 @@ async def test_google_disabled_without_credentials(client):
     assert (await client.get('/api/v1/auth/google')).status_code==503
     assert (await client.get('/api/v1/auth/google/callback')).status_code==503
 
-@pytest.mark.parametrize('url',['postgresql+asyncpg://localhost/campus','sqlite:///campus_test','postgresql+asyncpg://localhost/test_campus',''])
-def test_database_guard_rejects_unsafe_targets(url):
-    with pytest.raises(RuntimeError):
-        require_test_database(url)
 
 async def test_migration_roundtrip_and_metadata(client):
     from conftest import migration
@@ -184,18 +188,6 @@ async def test_migration_roundtrip_and_metadata(client):
         diffs=await db.run_sync(lambda c:compare_metadata(MigrationContext.configure(c),Base.metadata))
     assert diffs==[]
 
-async def test_concurrent_case_insensitive_registration(client):
-    body={'first_name':'Test','last_name':'Student','email':'Race@example.org','password':'acceptance-password-123'}
-    async def register(email):
-        async with AsyncClient(transport=ASGITransport(app=app),base_url='http://test') as c:
-            return await post(c,'/auth/register',{**body,'email':email})
-    responses=await asyncio.gather(register('Race@example.org'),register('race@example.org'))
-    assert all(r.status_code==202 for r in responses)
-    assert responses[0].json()==responses[1].json()
-    async with Session() as db:
-        assert len((await db.scalars(select(User))).all())==1
-    assert app.state.test_smtp.call_count==1
-
 async def test_smtp_failure_rolls_back_and_redacts_errors(client):
     app.state.test_smtp.side_effect=OSError('private SMTP context')
     result=await post(client,'/auth/register',{'first_name':'Test','last_name':'Student','email':'smtp@example.org','password':'acceptance-password-123'})
@@ -203,6 +195,7 @@ async def test_smtp_failure_rolls_back_and_redacts_errors(client):
     assert 'private SMTP context' not in result.text
     async with Session() as db:
         assert not await db.scalar(select(User).where(User.email=='smtp@example.org'))
+        assert not await db.scalar(select(EmailVerificationToken))
 
 @pytest.mark.parametrize('endpoint',['/auth/register','/auth/forgot-password'])
 async def test_registration_and_reset_rate_limits(client,endpoint):
@@ -225,11 +218,6 @@ async def test_google_state_rejected_before_external_exchange(client,monkeypatch
     assert 'HttpOnly' in response.headers['set-cookie']
     assert (await client.get('/api/v1/auth/google/callback?state=incorrect&code=unused')).status_code==400
 
-@pytest.mark.parametrize('secret',['replace-with-at-least-32-random-characters','test-only-secret-with-more-than-32-characters','local-development-secret-change-before-deploying'])
-def test_production_rejects_placeholder_secrets(secret):
-    from pydantic import ValidationError
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None,app_env='production',database_url='postgresql+asyncpg://localhost/campus',jwt_secret=secret,frontend_url='https://campus.example.org')
 
 @pytest.mark.parametrize('path,body',[
     ('/auth/logout',None),

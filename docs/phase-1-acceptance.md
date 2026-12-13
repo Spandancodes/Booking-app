@@ -1,5 +1,7 @@
 # Phase 1.1 acceptance report
 
+Historical December 11 snapshot. See [the current Phase 1.2 report](acceptance-report.md) for newer code, dependency remediation and execution results.
+
 Report date: 2026-12-11 (Asia/Kolkata). **Phase 1 remains NOT ACCEPTED.** No Phase 2 code was added. Original `test.py` has no diff. Earlier sessions verified development container startup, backend readiness, login-page rendering, API proxying and local email delivery. Those smoke checks do not validate the newly changed backend/runtime images or replace the mandatory suite.
 
 ## Latest execution evidence

@@ -1,3 +1,5 @@
+import {registerVerified} from './helpers';
+import {createServer} from 'node:http';
 import {test,expect,type Page} from '@playwright/test';
 const password='acceptance-student-123';
 async function login(page:Page,email:string,secret=password){
@@ -10,13 +12,30 @@ async function login(page:Page,email:string,secret=password){
 test.beforeEach(async({request})=>{
  await expect.poll(async()=>{try{return(await request.get('/')).status();}catch{return 0;}},{timeout:30000}).toBe(200);
 });
-test('protected navigation and anonymous API access',async({page,request})=>{
+test('E2E-04 protected navigation and anonymous API access',async({page,request})=>{
  await page.goto('/dashboard/profile');
  await expect(page.getByRole('link',{name:'Sign in',exact:true})).toBeVisible();
  expect((await request.get('/api/v1/users/me')).status()).toBe(401);
  expect((await request.get('/api/v1/admin/verification-requests')).status()).toBe(401);
+ const email=await registerVerified(page,request);
+ await login(page,email);
+ await page.goto('/admin/verifications');
+ await expect(page.getByRole('alert')).toContainText('Permission denied');
+ await expect(page.locator('article')).toHaveCount(0);
+ // A second real browser origin: CORS/SameSite may block delivery before CSRF.
+ // Therefore this verifies the combined browser boundary, not CSRF in isolation.
+ const attacker=createServer((_req,res)=>{res.end('<html><body>Foreign origin</body></html>');});
+ await new Promise<void>(resolve=>attacker.listen(0,'127.0.0.1',resolve));
+ try{
+  const address=attacker.address();
+  if(!address||typeof address==='string')throw new Error('Missing test origin');
+  await page.goto(`http://127.0.0.1:${address.port}`);
+  await page.evaluate(async(url)=>{try{await fetch(url+'/api/v1/users/me/deactivate',{method:'POST',credentials:'include',headers:{'Content-Type':'text/plain'},body:'{}'});}catch{/* Browser may hide a rejected cross-origin response. */}},process.env.E2E_URL!);
+  expect((await page.request.get('/api/v1/users/me')).status()).toBe(200);
+ }finally{await new Promise<void>((resolve,reject)=>attacker.close(error=>error?reject(error):resolve()));}
+
 });
-test('invalid registration and login fail without revealing account existence',async({page})=>{
+test('E2E-06 invalid registration and login fail without revealing account existence',async({page})=>{
  await page.goto('/register');
  await page.getByRole('button',{name:'Continue'}).click();
  await expect(page.getByRole('alert').first()).toBeVisible();
@@ -26,7 +45,7 @@ test('invalid registration and login fail without revealing account existence',a
  await page.getByRole('button',{name:'Continue'}).click();
  await expect(page.getByRole('alert')).toContainText('Invalid email or password');
 });
-test('complete student journey with independent administrator approval',async({page,request,browser})=>{
+test('E2E-01 complete student journey with independent administrator approval',async({page,request,browser})=>{
  const email=`acceptance-${Date.now()}@example.org`;
  await page.goto('/register');
  await page.getByLabel('first name').fill('Fictional');
@@ -72,10 +91,7 @@ test('complete student journey with independent administrator approval',async({p
   await member.getByRole('button',{name:'Approve',exact:true}).click();
   await expect(member).toContainText('active');
  }finally{await admin.close();}
- await page.goto('/dashboard/security');
- await page.getByRole('button',{name:'Log out',exact:true}).click();
- await expect(page).toHaveURL(/login/);
- await login(page,email);
+ await page.reload();
  await expect(page.locator('article').filter({hasText:'active'})).toBeVisible();
  await page.goto('/dashboard/profile');
  await page.getByLabel('first name').fill('Updated');

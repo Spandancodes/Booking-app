@@ -1,0 +1,45 @@
+"""Test-only persistence sentinel and real service probes; never use development DB."""
+import asyncio
+import json
+import socket
+import sys
+import uuid
+from pathlib import Path
+from urllib.request import urlopen
+from app.core.config import settings
+from app.core.testing import require_test_database
+from app.db.session import Session,engine
+from app.db.models import User
+from sqlalchemy import text
+
+async def main(action,path):
+    config=settings()
+    if config.app_env!='test': raise RuntimeError('Test environment required')
+    require_test_database(config.database_url)
+    async with engine.connect() as db:
+        if not (await db.scalar(text('SELECT current_database()'))).endswith('_test'):
+            raise RuntimeError('Unsafe actual database')
+    file=Path(path)
+    if action=='create':
+        id=uuid.uuid4()
+        expected={'id':str(id),'first_name':'Persistence','last_name':'Sentinel','email':f'persistence-{id}@example.org','status':'active'}
+        async with Session.begin() as db:
+            db.add(User(**{**expected,'id':id}))
+        file.write_text(json.dumps(expected))
+    elif action=='assert':
+        expected=json.loads(file.read_text())
+        async with Session() as db:
+            user=await db.get(User,uuid.UUID(expected['id']))
+            assert user is not None
+            actual={key:str(getattr(user,key)) for key in expected}
+            assert actual==expected, 'Persistence sentinel changed'
+    elif action=='services':
+        for host in ('postgres','backend','frontend','mailpit'):
+            assert socket.getaddrinfo(host,None), 'Internal DNS failed'
+        for url in ('http://backend:8000/health','http://backend:8000/ready','http://frontend:3000/login','http://frontend:3000/api/v1/institutions','http://mailpit:8025/api/v1/messages'):
+            with urlopen(url,timeout=10) as response:
+                assert response.status==200
+    else: raise ValueError('Unknown probe')
+    await engine.dispose()
+    print('Infrastructure probe passed:',action)
+if __name__=='__main__': asyncio.run(main(sys.argv[1],sys.argv[2]))

@@ -9,7 +9,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-acc
 
 FROM base AS test
 USER root
-RUN pip install --no-cache-dir pytest pytest-asyncio
+RUN pip install --no-cache-dir pytest pytest-asyncio pytest-cov pip-audit
 USER campus
 
 FROM base AS runtime

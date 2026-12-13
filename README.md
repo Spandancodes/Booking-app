@@ -2,7 +2,7 @@
 
 An initial implementation of user authentication, private profiles, institutions and scoped memberships. Existing `test.py` is preserved. No event, ticketing or payment modules are included.
 
-**Status: Phase 1 acceptance is pending.** Phase 1.1 adds isolated PostgreSQL/API/browser test infrastructure and security hardening. Frontend lint, typecheck, unit tests and build pass; the mandatory backend and E2E suites are blocked in the latest session by Docker permissions and dependency registry DNS failures. See the [acceptance matrix](docs/phase-1-acceptance.md) and [engineering walkthrough](docs/engineering-walkthrough.md).
+**Status: Phase 1.2 implemented; mandatory acceptance remains blocked.** The latest run passed 26 frontend tests, lint, TypeScript and production build. Backend and browser execution remain blocked by Docker permissions/Python dependency installation. See [current acceptance report](docs/acceptance-report.md), [test strategy](docs/test-strategy.md), [test catalog](docs/test-cases.md) and [practical laboratory](docs/testing-lab.md).
 
 ## Start
 

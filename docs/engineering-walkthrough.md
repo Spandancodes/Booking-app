@@ -30,7 +30,7 @@ The dependency is cached within a request so `current()` and a route handler sha
 
 ## Models and migrations
 
-[db.models](../backend/app/db/models.py) imports the four model modules to register all 17 tables. [Entity](../backend/app/db/mixins.py) supplies UUID keys and timezone-aware timestamps. The tables and constraints are documented in [database-design.md](database-design.md) and [erd.md](erd.md).
+[db.models](../backend/app/db/models.py) imports the four model modules to register all 16 business tables. [Entity](../backend/app/db/mixins.py) supplies UUID keys and timezone-aware timestamps. The tables and constraints are documented in [database-design.md](database-design.md) and [erd.md](erd.md).
 
 [0001_foundation.upgrade](../backend/alembic/versions/0001_foundation.py) uses its own frozen model definitions rather than importing live application models. It creates tables and seeds six roles plus two institution administration permissions. [alembic/env.py](../backend/alembic/env.py) bridges the asynchronous engine to Alembic using `connection.run_sync`. Later schema changes must use a new migration; Phase 1.1 does not rewrite revision 0001.
 
@@ -67,7 +67,7 @@ The PostgreSQL upsert prevents simultaneous case-variant registrations from prod
 
 [login](../backend/app/modules/auth/router.py) uses a dummy hash for unknown/OAuth-only users and generic credential errors. It locks the user while validating and issuing a session. `issue()` stores only the refresh-token digest, binds it to a family, and sends the access and refresh values in HttpOnly cookies. Both use SameSite=Lax, Path=/ and environment-dependent Secure. A readable random `csrf_token` cookie supplies the mutation header.
 
-[current](../backend/app/dependencies/auth.py) validates the HS256 signature, required JWT claims and access type, then loads the corresponding session and user. Revoked/expired sessions and suspended/deactivated users are rejected even if the JWT signature is valid. Token expiry can be recovered by the frontend refresh path; invalid or revoked sessions cannot.
+[current](../backend/app/dependencies/auth.py) calls core.security.decode_access() to validate the HS256 signature, required JWT claims and access type, then loads the corresponding session and user. Revoked/expired sessions and suspended/deactivated users are rejected even if the JWT signature is valid. Token expiry can be recovered by the frontend refresh path; invalid or revoked sessions cannot.
 
 [main.security](../backend/app/main.py) rejects cross-site Fetch Metadata, mismatched Origins and missing/mismatched double-submit CSRF tokens on authenticated mutations. SameSite is an additional protection. The in-memory auth limiter bounds attempts and its key map. It is single-process and currently groups proxied users under the frontend IP; it needs reviewed trusted-client/edge limits before deployment. Forwarded headers are not blindly trusted.
 
@@ -117,3 +117,9 @@ A successful login clears prior-user query caches. Profile saving invalidates `/
 The live stack runs [seed_acceptance.main](../backend/scripts/seed_acceptance.py), which accepts only APP_ENV=test and a `_test` database. It creates a fictional reviewer and institution. [auth.spec.ts](../frontend/e2e/auth.spec.ts) registers a fictional student, retrieves the real Mailpit message, verifies, logs in, submits academic details, switches to an independent administrator browser context, approves, logs the student back in, checks status, edits profile, logs out and verifies blocked access. Additional browser cases check invalid input and unauthorized APIs. Sensitive traces/screenshots are disabled.
 
 [playwright.config.ts](../frontend/playwright.config.ts) fails closed without explicit isolated-stack variables. [scripts/test-acceptance.sh](../scripts/test-acceptance.sh) orchestrates both suites and cleans only that explicit test project. Test failures propagate as a nonzero exit. No SQLite substitute is used. See [phase-1-acceptance.md](phase-1-acceptance.md) for executed versus blocked checks.
+
+## Phase 1.2 testing update
+
+The root test fixture no longer imports the application engine for unit-only execution. A session-scoped migrated baseline preserves default roles/permissions; function-scoped cleanup truncates only business tables. New concurrency tests synchronize at real insert/row-lock boundaries and assert persisted invariants. The isolated live database now uses its own named test volume for recreation probes; unit database storage remains disposable. Full runs validate the test-volume project label before fresh-start cleanup. No development volumes are touched.
+
+The readable test catalog, eleven runnable lab exercises, measured frontend coverage and exact blocked-versus-executed results are in [test strategy](test-strategy.md), [testing lab](testing-lab.md) and [acceptance report](acceptance-report.md). The initial frozen migration is unchanged. Actual inventory is 16 named business tables and the Alembic version table.

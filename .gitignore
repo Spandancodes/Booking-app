@@ -12,3 +12,8 @@ test-results/
 .env.*
 !.env.example
 .DS_Store
+
+.artifacts/
+.coverage*
+coverage/
+htmlcov/

@@ -6,25 +6,6 @@ from app.db.models import (User,Institution,Membership,Role,Permission,RolePermi
 from app.core.security import hasher,now
 from tests_support import post
 
-@pytest.fixture
-async def tenants(client):
-    async with Session.begin() as db:
-        roles={name:Role(name=name) for name in ['student','organizer','faculty','institution_admin','platform_admin','volunteer']}
-        permissions=[Permission(name='members.manage'),Permission(name='institution.manage')]
-        db.add_all([*roles.values(),*permissions]);await db.flush()
-        for permission in permissions:
-            db.add(RolePermission(role_id=roles['institution_admin'].id,permission_id=permission.id))
-        schools=[Institution(name='School '+str(i),slug='school-'+str(i),institution_type='school',verification_status='approved') for i in range(2)]
-        users={name:User(first_name='Fictional',last_name=name,email=name+'@example.org',password_hash=hasher.hash('tenancy-password-123'),email_verified_at=now()) for name in ['admin','student','platform']}
-        db.add_all([*schools,*users.values()]);await db.flush()
-        db.add(PlatformUserRole(user_id=users['platform'].id,role_id=roles['platform_admin'].id))
-        admin=Membership(user_id=users['admin'].id,institution_id=schools[0].id,status='active')
-        student=Membership(user_id=users['student'].id,institution_id=schools[0].id,status='pending')
-        cross=Membership(user_id=users['student'].id,institution_id=schools[1].id,status='pending')
-        db.add_all([admin,student,cross]);await db.flush()
-        db.add_all([MembershipRole(membership_id=admin.id,role_id=roles['institution_admin'].id),MembershipRole(membership_id=student.id,role_id=roles['student'].id)])
-        return {'schools':[s.id for s in schools],'admin':admin.id,'student':student.id,'cross':cross.id}
-
 async def login(client,who):
     assert (await post(client,'/auth/login',{'email':who+'@example.org','password':'tenancy-password-123'})).status_code==200
 

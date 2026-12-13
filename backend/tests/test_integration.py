@@ -57,10 +57,10 @@ async def test_permission_boundaries(client):
         user=User(first_name='Admin',last_name='Example',email='admin@example.org',password_hash=hasher.hash('admin-password-123'),email_verified_at=now())
         a=Institution(name='School A',slug='a',institution_type='school',verification_status='approved')
         b=Institution(name='School B',slug='b',institution_type='school',verification_status='approved')
-        role=Role(name='institution_admin');student=Role(name='student');perm=Permission(name='members.manage')
+        role=await db.scalar(select(Role).where(Role.name=='institution_admin'));student=await db.scalar(select(Role).where(Role.name=='student'));perm=await db.scalar(select(Permission).where(Permission.name=='members.manage'))
         db.add_all([user,a,b,role,student,perm]);await db.flush()
         m=Membership(user_id=user.id,institution_id=a.id,status='active');db.add(m);await db.flush()
-        db.add_all([MembershipRole(membership_id=m.id,role_id=role.id),RolePermission(role_id=role.id,permission_id=perm.id)])
+        db.add(MembershipRole(membership_id=m.id,role_id=role.id))
         aid,bid,mid=a.id,b.id,m.id
     await post(client,'/auth/login',{'email':'admin@example.org','password':'admin-password-123'})
     assert (await client.get(f'/api/v1/institutions/{aid}/members')).status_code==200
@@ -80,11 +80,10 @@ async def test_membership_requests_approval_multiple_roles_and_institutions(clie
         student=User(first_name='Student',last_name='Example',email='learner@example.org',password_hash=hasher.hash('student-password-123'),email_verified_at=now())
         admin=User(first_name='Faculty',last_name='Example',email='reviewer@example.org',password_hash=hasher.hash('reviewer-password-123'),email_verified_at=now())
         institutions=[Institution(name=f'College {i}',slug=f'college-{i}',institution_type='college',verification_status='approved') for i in range(2)]
-        roles=[Role(name=name) for name in ['student','institution_admin','organizer','volunteer']]
-        permission=Permission(name='members.manage')
+        roles=[await db.scalar(select(Role).where(Role.name==name)) for name in ['student','institution_admin','organizer','volunteer']]
+        permission=await db.scalar(select(Permission).where(Permission.name=='members.manage'))
         db.add_all([student,admin,permission,*institutions,*roles]);await db.flush()
         admin_role=roles[1]
-        db.add(RolePermission(role_id=admin_role.id,permission_id=permission.id))
         membership=Membership(user_id=admin.id,institution_id=institutions[0].id,status='active')
         db.add(membership);await db.flush()
         db.add(MembershipRole(membership_id=membership.id,role_id=admin_role.id))

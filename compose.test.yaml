@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: campus_test
       POSTGRES_PASSWORD: isolated-test-only
       POSTGRES_DB: campus_test
-    tmpfs: [/var/lib/postgresql/data]
+    volumes: [postgres_test_data:/var/lib/postgresql/data]
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U campus_test -d campus_test']
       interval: 2s
@@ -27,6 +27,8 @@ services:
       SMTP_PORT: 1025
       GOOGLE_CLIENT_ID: ''
       GOOGLE_CLIENT_SECRET: ''
+      COVERAGE_FILE: /artifacts/.coverage
+    volumes: ['./.artifacts:/artifacts']
     command: [sh, -c, 'alembic upgrade head && python -m scripts.seed_acceptance && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log']
     depends_on:
       postgres: {condition: service_healthy}
@@ -44,6 +46,7 @@ services:
       # Separate database instance for destructive pytest cleanup.
       DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_unit_test
       TEST_DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_unit_test
+    volumes: ['./.artifacts:/artifacts']
     command: [pytest, -q]
     depends_on:
       postgres-unit: {condition: service_healthy}
@@ -60,6 +63,10 @@ services:
       retries: 30
   frontend:
     build: ./frontend
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      retries: 30
     environment:
       BACKEND_URL: http://backend:8000
     depends_on:
@@ -72,6 +79,19 @@ services:
       E2E_URL: http://frontend:3000
       E2E_MAILPIT_URL: http://mailpit:8025
       E2E_ISOLATED: '1'
+      CI: '1'
     depends_on:
-      frontend: {condition: service_started}
+      frontend: {condition: service_healthy}
+    volumes: ['./.artifacts:/artifacts']
     command: [npm, run, test:e2e]
+
+  frontend-tests:
+    environment:
+      COVERAGE_DIR: /artifacts/frontend-coverage
+    build:
+      context: ./frontend
+      target: build
+    volumes: ['./.artifacts:/artifacts']
+    command: [sh, -c, 'npm run lint && npm run typecheck && npm test -- --coverage --reporter=default --reporter=junit --outputFile=/artifacts/frontend.xml && npm run build']
+volumes:
+  postgres_test_data:
