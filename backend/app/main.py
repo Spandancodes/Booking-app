@@ -11,8 +11,9 @@ from app.modules.auth.router import router as auth
 from app.modules.users.router import router as users
 from app.modules.institutions.router import router as institutions
 from app.modules.administration.router import router as administration
+from app.modules.events.router import router as events
 app=FastAPI(title="Campus Foundation",version="0.1.0")
-for router in (auth,users,institutions,administration): app.include_router(router,prefix="/api/v1")
+for router in (auth,users,institutions,administration,events): app.include_router(router,prefix="/api/v1")
 attempts=defaultdict(deque)
 @app.middleware("http")
 async def security(request:Request,call_next):

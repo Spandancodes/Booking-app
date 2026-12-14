@@ -175,3 +175,21 @@ All entity identifiers are UUIDs. Entity timestamps are timezone-aware `created_
 Email is normalized on writes and protected by both a lower-case constraint and a functional unique index. Membership uniqueness is `(user_id,institution_id)`. Enrollment stores only membership_id, preventing inconsistent institution references. Status and institution type fields have database checks. Role assignments require application authorization; privileged roles are never accepted by registration. Cross-table platform versus institution role scope is enforced by API code, so direct database access must remain restricted. Auth identity records bind provider subjects in the configuration-dependent OAuth integration, which remains live-unverified.
 
 Phase 1.1 introduces no schema changes and preserves the initial migration. The isolated test fixture now applies the real revision per test and includes a round-trip plus metadata-drift test; those tests are authored but not executed in the latest session.
+
+## Phase 2A design contract
+
+The baseline is 16 business tables and alembic_version. Revision 0002 adds four tables. See [relationships](erd.md). One event belongs to one approved host. Identity is UUID, and the readable slug is unique within that host. The creator is immutable. Optional venue and parent references include the host so UUID guesses cannot cross tenants. Drafts may omit a venue. Online events cannot specify a physical venue. Meeting secrets have no field in the public model.
+
+Event configuration stores description, summary, rules, format, visibility, dates, capacity, age, guardian flag, registration window and mode, team bounds, version and lifecycle timestamps. Aware timestamps are instants. Registration windows must be ordered and close no later than the start. Team bounds are a pair for team mode only. Individual events cannot set them. Categories form a global tree with a unique slug and a many-to-many bridge. Venues carry host-specific names, private address, optional paired coordinates and capacity.
+
+### Normalization review and later work
+
+Keep approval history separate from current state in 2B, keyed by request ID with at most one pending request per event. Record reviewer, decision time, reasons and submitted version. Use a membership join for additional organizers in 2C. No second copy of the creator, role names or user profiles. Sessions hold event-relative intervals and optional venue overrides. Eligibility rows will encode school/college, class and department alternatives. Keep institution allowlists as foreign keys, with age and consent configured once on events. Media rows will reference opaque storage keys and metadata. Invitations will bind recipients, expiry and a digest. No registration records.
+
+A child will require a visible, published ancestor chain and its own publication. Eligibility will intersect ancestor restrictions with child restrictions. Visibility alone never confers eligibility. During 2A the API exposes management drafts only, with no child authoring or public event delivery. Production exposure stays closed pending child-safety review.
+
+### Index and migration considerations
+
+The host/start/id and creator/start/id B-trees serve ordered host and owner pages. Status/start/id supports lifecycle filters. The junction primary key serves event-to-category lookups and the reverse index serves exact category filtering. Parent and venue indexes support relationship checks. The category parent index supports browsing children. The host/name venue constraint handles host listing. Low-cardinality visibility and unbounded descriptions have no dedicated indexes. Every additional index increases insert cost, storage and vacuum work. Inspect real workload plans before adding more.
+
+Revision 0002 freezes DDL in Alembic. Its seed uses unique names or slugs and conflict-safe inserts. Downgrade removes event data, tree functions and new permissions. It is destructive and is exercised only on disposable test databases. The tests include a populated 0001 → 0002 → 0001 round trip. Do not use downgrade as a production data rollback strategy.

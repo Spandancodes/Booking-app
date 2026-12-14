@@ -13,12 +13,20 @@ def test_password_salts_and_plaintext_exclusion():
     # Arrange / Act: use the real application hasher twice, never a stub.
     first, second = hasher.hash(password), hasher.hash(password)
     # Assert: salting changes storage without changing successful verification.
+    assert first.startswith("$argon2id$")
     assert first != second
     assert password not in first and password not in second
     assert verify(password, first) and verify(password, second)
 
 
-@pytest.mark.parametrize("stored", [None, "", "not-a-hash", "$argon2id$broken"])
+def test_wrong_password_with_valid_hash():
+    assert not verify("wrong", hasher.hash("laboratory-password-123"))
+
+
+@pytest.mark.parametrize("stored", [
+    None, "", "not-a-hash", "$argon2id$broken", "méformed",
+    pytest.param("laboratory-password-123", id="matching-plaintext"),
+])
 def test_malformed_password_hash_fails_closed(stored):
     # Corrupted/OAuth-only records must reject credentials, not crash authentication.
     assert verify("laboratory-password-123", stored) is False

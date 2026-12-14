@@ -26,9 +26,11 @@ async def issue(db,response,user,family=None):
     db.add(token)
     await db.flush()
     secure=settings().app_env=="production"
-    response.set_cookie("access_token",access(user.id,token.id),httponly=True,secure=secure,samesite="lax",max_age=settings().jwt_access_token_expire_minutes*60)
-    response.set_cookie("refresh_token",raw,httponly=True,secure=secure,samesite="lax",max_age=settings().jwt_refresh_token_expire_days*86400)
-    response.set_cookie("csrf_token",opaque(),httponly=False,secure=secure,samesite="lax",max_age=settings().jwt_refresh_token_expire_days*86400)
+    access_seconds = settings().jwt_access_token_expire_minutes * 60
+    refresh_seconds = settings().jwt_refresh_token_expire_days * 86400
+    response.set_cookie("access_token",access(user.id,token.id),httponly=True,secure=secure,samesite="lax",max_age=access_seconds,expires=access_seconds)
+    response.set_cookie("refresh_token",raw,httponly=True,secure=secure,samesite="lax",max_age=refresh_seconds,expires=refresh_seconds)
+    response.set_cookie("csrf_token",opaque(),httponly=False,secure=secure,samesite="lax",max_age=refresh_seconds,expires=refresh_seconds)
 async def revoke(db,user_id):
     await lock_user(db,user_id)
     await db.execute(update(RefreshToken).where(RefreshToken.user_id==user_id).values(revoked_at=now()))

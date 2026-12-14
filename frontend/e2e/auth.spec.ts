@@ -1,3 +1,4 @@
+import './diagnostics';
 import {registerVerified} from './helpers';
 import {createServer} from 'node:http';
 import {test,expect,type Page} from '@playwright/test';
@@ -20,7 +21,7 @@ test('E2E-04 protected navigation and anonymous API access',async({page,request}
  const email=await registerVerified(page,request);
  await login(page,email);
  await page.goto('/admin/verifications');
- await expect(page.getByRole('alert')).toContainText('Permission denied');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('Permission denied');
  await expect(page.locator('article')).toHaveCount(0);
  // A second real browser origin: CORS/SameSite may block delivery before CSRF.
  // Therefore this verifies the combined browser boundary, not CSRF in isolation.
@@ -38,12 +39,12 @@ test('E2E-04 protected navigation and anonymous API access',async({page,request}
 test('E2E-06 invalid registration and login fail without revealing account existence',async({page})=>{
  await page.goto('/register');
  await page.getByRole('button',{name:'Continue'}).click();
- await expect(page.getByRole('alert').first()).toBeVisible();
+ await expect(page.getByRole('main').getByRole('alert').first()).toBeVisible();
  await page.goto('/login');
  await page.getByLabel('email',{exact:true}).fill('nonexistent@example.org');
  await page.getByLabel('password',{exact:true}).fill('wrong-password-123');
  await page.getByRole('button',{name:'Continue'}).click();
- await expect(page.getByRole('alert')).toContainText('Invalid email or password');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('Invalid email or password');
 });
 test('E2E-01 complete student journey with independent administrator approval',async({page,request,browser})=>{
  const email=`acceptance-${Date.now()}@example.org`;
@@ -66,7 +67,7 @@ test('E2E-01 complete student journey with independent administrator approval',a
  if(!token)throw new Error('Verification email did not contain an action link');
  // Avoid printing the action token in a failed page.goto trace.
  await page.goto('/verify-email');
- await page.getByLabel('token',{exact:true}).fill(token);
+ try{await page.getByLabel('token',{exact:true}).fill(token);}catch{throw new Error('Could not enter verification action');}
  await page.getByRole('button',{name:'Continue'}).click();
  await expect(page.getByRole('status')).toHaveText('Email verified');
  await login(page,email);
@@ -84,7 +85,7 @@ test('E2E-01 complete student journey with independent administrator approval',a
   const adminPage=await admin.newPage();
   await login(adminPage,'reviewer@example.org','acceptance-reviewer-123');
   await adminPage.goto('/institution/members');
-  const select=adminPage.getByLabel('Institution',{exact:true});
+  const select=adminPage.getByRole('combobox',{name:'Institution',exact:true});
   await expect(select.locator('option')).toHaveCount(2);
   await select.selectOption({index:1});
   const member=adminPage.locator('article').filter({hasText:user.id});

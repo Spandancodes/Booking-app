@@ -23,6 +23,10 @@ async def decide(db,user,id,status):
         role=await db.scalar(select(Role).where(Role.name=="institution_admin"))
         db.add(MembershipRole(membership_id=membership.id,role_id=role.id))
     db.add(AuditLog(actor_id=user.id,action="institution."+status,resource_id=row.institution_id))
+    # SQL onupdate expires updated_at during autoflush. Load it explicitly
+    # before the synchronous serializer reads every column.
+    await db.flush()
+    await db.refresh(row, attribute_names=["updated_at"])
     return serialize(row)
 @router.post("/verification-requests/{id}/approve")
 async def approve(id:uuid.UUID,user=Depends(platform),db=Depends(session, scope="function")): return await decide(db,user,id,"approved")

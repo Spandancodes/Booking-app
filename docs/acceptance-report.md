@@ -1,202 +1,91 @@
-# Phase 1.2 final acceptance report
+# Phase 2A acceptance report
 
-Date: 2026-12-14, Asia/Kolkata. **Phase 1 is NOT accepted yet.** Backend/PostgreSQL, real browser and container infrastructure assertions have not executed in this session. No Phase 2 feature was added.
+December 15, 2026 · Asia/Kolkata
 
-## Results at a glance
+**Phase 2A backend foundation passed isolated acceptance.** The full `./scripts/test-acceptance.sh` run exited 0 with all 27 stages passing. A subsequent comparison of JUnit class and case names against the saved baseline found all 149 Phase 1 cases. The earlier Phase 1.2 report is retained below.
 
-- Frontend: **26 tests passed, 0 failed, 0 skipped**, in 10 files on Vitest 4.1.12. All six original frontend tests were retained.
-- Frontend lint, TypeScript, production webpack build and standalone asset packaging: **passed** after the controlled dependency upgrade.
-- Playwright: **6 journeys discovered, not executed**. Discovery is not acceptance.
-- Python syntax compilation, shell syntax, test Compose validation and diff whitespace checks: **passed**. Python compilation is not import/runtime verification.
-- Backend unit invocation: **blocked**, `No module named pytest`. `uv sync` failed resolving PyPI packages including httpx/pytest-cov.
-- Full acceptance: **blocked at Docker preflight**, permission denied on `/Users/spandansmac/.docker/run/docker.sock`. No test containers were started by that run.
-- Negative control: **passed**. Removing the single-flight guard from a disposable API-client copy made exactly its coordination test fail; the real application source hash stayed unchanged. This intentional mutant failure is not a failed product test.
-- Dependency remediation: controlled upgrade to Vitest and matching coverage plugin **4.1.12** succeeded; mocker is 4.1.12 and tinypool is absent from the resolved lock graph. The install command reported **0 vulnerabilities**. Subsequent standalone full and production audits were **blocked by ENOTFOUND**; there is no claim of a fresh standalone clean audit.
-- Python audit: **blocked**, pip_audit unavailable and dependency installation DNS failed.
-- Development data/volumes were not removed or used by destructive tests. Original test.py hash matches HEAD: **True**.
+| Layer | Phase 1 | Added in 2A | Total | Passed | Failed | Skipped | Unexecuted |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Unit | 44 | 23 | 67 | 67 | 0 | 0 | 0 |
+| Migration | 2 | 1 | 3 | 3 | 0 | 0 | 0 |
+| PostgreSQL constraints | 4 | 2 | 6 | 6 | 0 | 0 | 0 |
+| API | 16 | 4 | 20 | 20 | 0 | 0 | 0 |
+| Security | 42 | 5 | 47 | 47 | 0 | 0 | 0 |
+| Concurrency | 9 | 1 | 10 | 10 | 0 | 0 | 0 |
+| Frontend unit and component | 26 | 0 | 26 | 26 | 0 | 0 | 0 |
+| Chromium | 6 | 0 | 6 | 6 | 0 | 0 | 0 |
+| **Distinct cases** | **149** | **36** | **185** | **185** | **0** | **0** | **0** |
 
-## Coverage results and interpretation
+The repeated regression passed 153 backend tests, 26 Vitest cases and six Chromium journeys. Both frontend runs passed lint, typecheck, production build and standalone packaging. Infrastructure passed clean startup, readiness, proxy and Mailpit checks, sentinel creation, backend and PostgreSQL recreation and persistence, both hot-reload checks and runtime restoration. Full and production npm audits and pip-audit passed. The local unpublished package remains outside PyPI advisory coverage.
 
-| Selected frontend scope | Measured result |
-|---|---|
-| Statements | 87.78% (115/131) |
-| Branches | 75.19% (97/129) |
-| Functions | 82.14% (46/56) |
-| Lines | 100% (49/49) |
+## What changed since Phase 1
 
-Scope: services, feature components and Protected. App pages/framework internals are excluded. Existing one-line components compress many branches into one line; **100% line coverage is not complete behavioral coverage**. Critical remaining gaps are all unexecuted backend/concurrency/browser assertions, production HTTPS behavior and live OAuth. Backend coverage is **not measured**, not 0%. No arbitrary threshold was used.
+- Revision 0002 extends the 16 business tables and Alembic tracking table to 20 business tables plus tracking. It adds events, venues, categories and event_categories. The live probe verified campus_test at 0002. Destructive pytest work used campus_unit_test. The populated upgrade, downgrade, re-upgrade, idempotent seed and metadata checks passed. Neither the development volume nor test.py nor migration 0001 was changed.
+- Existing inventory assertions now check the exact expanded table and permission sets. The tenant fixture no longer grants every permission to institution administrators. Tests use migrated permissions and restore categories between cases. No original test was removed.
+- The preimplementation unit attempt stopped at collection because the events package was missing. This was an expected test-first setup result. All subsequent isolated categories and the full run passed. No unresolved 2A suite blockers remain.
+- Local evidence includes `.artifacts/phase1-baseline/`, `.artifacts/phase2a-comparison.json`, `.artifacts/summary.json`, JUnit XML and stage logs. The later run replaces the Phase 1 working logs. Backend coverage tooling reported 893/1099 statements and 87/218 branches across the application. Passing tests do not establish complete path coverage.
 
-## Executed command evidence
+## Milestone boundary
 
-Local generated evidence is ignored under .artifacts; this committed report records the observed run. The command logs can be regenerated using `python3 scripts/record-validation.py`.
+The browser cases exercise existing Phase 1 journeys. The 2A API tests use real FastAPI handlers and PostgreSQL. Approval actions, publication, public event discovery, event UI and browser journeys, organizer assignment, sub-event authoring, schedules, eligibility enforcement, invitations and media remain later work. Their tests are outside the 2A denominator. Google OAuth live verification, production HTTPS, child safety, guardian consent and operational readiness remain outstanding.
 
-| Check | Result | Exit code | Evidence |
-|---|---|---|---|
-| backend-unit | blocked | 1 | `.artifacts/backend-unit.log` |
-| frontend-lint | passed | 0 | `.artifacts/frontend-lint.log` |
-| frontend-typecheck | passed | 0 | `.artifacts/frontend-typecheck.log` |
-| frontend-unit | passed | 0 | `.artifacts/frontend-unit.log` |
-| compose-test-config | passed | 0 | `.artifacts/compose-test-config.log` |
-| python-syntax | passed | 0 | `.artifacts/python-syntax.log` |
-| shell-syntax | passed | 0 | `.artifacts/shell-syntax.log` |
-| frontend-build | passed | 0 | `.artifacts/frontend-build.log` |
-| playwright-discovery | passed | 0 | `.artifacts/playwright-discovery.log` |
-| python-audit | blocked | 1 | `.artifacts/python-audit.log` |
-| npm-audit | blocked | 1 | `.artifacts/npm-audit.log` |
-| npm-production-audit | blocked | 1 | `.artifacts/npm-production-audit.log` |
-| negative-control | passed | 0 | `.artifacts/negative-control.log` |
-| diff-check | passed | 0 | `.artifacts/diff-check.log` |
+See the [engineering walkthrough](phase-2-engineering-walkthrough.md), [architecture decisions](architecture-decisions.md), [API contracts](api-design.md) and [ERD](erd.md).
 
-The acceptance command `./scripts/test-acceptance.sh` returned 1, with `.artifacts/summary.json` marking Docker preflight blocked. It did not run destructive cleanup. Explicit backend/browser runs must occur after Docker becomes available. No mandatory test was silently skipped; backend/browser assertions were never reached.
+---
 
-## Per-test evidence table
 
-Backend entries below are source test functions. Parametrization adds variants when collected; do not add their function count to the executed frontend count. Source nodeids are also written into JUnit by the fixture hook.
+# Phase 1.2 acceptance report
 
-| Test ID | Feature | Engineering risk | Test type | Framework | Result | Evidence | Remaining issue |
-|---|---|---|---|---|---|---|---|
-| `test_invalid_inputs_and_anonymous_access` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_verification_single_use_and_privacy` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_forgot_password_generic_and_reset_revokes_sessions` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_password_change_revokes_all_sessions` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_expired_access_and_refresh` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_concurrent_refresh_is_strict_reuse_detection` | test_acceptance.py | Database/authorization/session invariant | Concurrency | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_logout_revokes_family_and_clears_cookies` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_session_owner_and_revocation` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_csrf_protection` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_rate_limit_and_generic_credentials` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_production_cookie_attributes` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_suspended_user_cannot_use_existing_session` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_expired_verification_and_reset_links` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_google_disabled_without_credentials` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_migration_roundtrip_and_metadata` | test_acceptance.py | Database/authorization/session invariant | Migration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_smtp_failure_rolls_back_and_redacts_errors` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_registration_and_reset_rate_limits` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_invalid_access_signature` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_google_state_rejected_before_external_exchange` | test_acceptance.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_revocation_serializes_with_concurrent_refresh` | test_acceptance.py | Database/authorization/session invariant | Concurrency | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_acceptance.py](../backend/tests/test_acceptance.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_registration_storage_and_redacted_response` | test_api_contracts.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_api_contracts.py](../backend/tests/test_api_contracts.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_required_registration_fields_leave_database_unchanged` | test_api_contracts.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_api_contracts.py](../backend/tests/test_api_contracts.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_rejected_csrf_does_not_mutate_profile` | test_api_contracts.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_api_contracts.py](../backend/tests/test_api_contracts.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_cookie_lifetime_and_scope` | test_api_contracts.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_api_contracts.py](../backend/tests/test_api_contracts.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_unknown_refresh_is_rejected_without_creation` | test_api_contracts.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_api_contracts.py](../backend/tests/test_api_contracts.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_signed_malformed_session_claim_returns_401` | test_api_contracts.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_api_contracts.py](../backend/tests/test_api_contracts.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_not_null_and_controlled_values` | test_constraints.py | Database/authorization/session invariant | Database | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_constraints.py](../backend/tests/test_constraints.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_email_unique_constraint` | test_constraints.py | Database/authorization/session invariant | Database | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_constraints.py](../backend/tests/test_constraints.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_foreign_key_and_composite_constraints` | test_constraints.py | Database/authorization/session invariant | Database | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_constraints.py](../backend/tests/test_constraints.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_schema_inventory_and_column_contract` | test_constraints.py | Database/authorization/session invariant | Database | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_constraints.py](../backend/tests/test_constraints.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_permission_decision_table` | test_decisions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_decisions.py](../backend/tests/test_decisions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_inactive_membership_cannot_supply_permissions` | test_decisions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_decisions.py](../backend/tests/test_decisions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_multiple_tenant_roles_do_not_leak_authority` | test_decisions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_decisions.py](../backend/tests/test_decisions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_concurrent_membership_decisions_are_atomic` | test_decisions.py | Database/authorization/session invariant | Concurrency | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_decisions.py](../backend/tests/test_decisions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_duplicate_membership_and_audit_invariants` | test_decisions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_decisions.py](../backend/tests/test_decisions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_invalid_membership_state_transitions` | test_decisions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_decisions.py](../backend/tests/test_decisions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_cross_institution_role_assignment_has_no_side_effects` | test_decisions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_decisions.py](../backend/tests/test_decisions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_registration_login_rotation_and_reuse` | test_integration.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_integration.py](../backend/tests/test_integration.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_verification_reset_and_deactivation` | test_integration.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_integration.py](../backend/tests/test_integration.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_permission_boundaries` | test_integration.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_integration.py](../backend/tests/test_integration.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_membership_requests_approval_multiple_roles_and_institutions` | test_integration.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_integration.py](../backend/tests/test_integration.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_repeated_migration_preserves_existing_data` | test_migrations.py | Database/authorization/session invariant | Migration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_migrations.py](../backend/tests/test_migrations.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_concurrent_registration_invariants` | test_races.py | Database/authorization/session invariant | Concurrency | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_races.py](../backend/tests/test_races.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_replay_does_not_revoke_unrelated_families` | test_sessions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_sessions.py](../backend/tests/test_sessions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_selective_revocation_preserves_current_session` | test_sessions.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_sessions.py](../backend/tests/test_sessions.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_cross_institution_mutations_and_membership_rejection` | test_tenancy.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_tenancy.py](../backend/tests/test_tenancy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_revoked_admin_membership_loses_permission_immediately` | test_tenancy.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_tenancy.py](../backend/tests/test_tenancy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_institution_verification_and_privileged_role_scope` | test_tenancy.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_tenancy.py](../backend/tests/test_tenancy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_institution_verification_rejection` | test_tenancy.py | Database/authorization/session invariant | API integration | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/test_tenancy.py](../backend/tests/test_tenancy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_test_environment_rejects_development_database` | test_config.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_config.py](../backend/tests/unit/test_config.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_invalid_configuration_does_not_display_credentials` | test_config.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_config.py](../backend/tests/unit/test_config.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_database_guard_rejects_unsafe_targets` | test_config.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_config.py](../backend/tests/unit/test_config.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_production_rejects_placeholder_secrets` | test_config.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_config.py](../backend/tests/unit/test_config.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_password_salts_and_plaintext_exclusion` | test_crypto_policy.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_crypto_policy.py](../backend/tests/unit/test_crypto_policy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_malformed_password_hash_fails_closed` | test_crypto_policy.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_crypto_policy.py](../backend/tests/unit/test_crypto_policy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_password_length_boundaries` | test_crypto_policy.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_crypto_policy.py](../backend/tests/unit/test_crypto_policy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_password_equivalence_partitions` | test_crypto_policy.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_crypto_policy.py](../backend/tests/unit/test_crypto_policy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_graduation_year_boundaries` | test_crypto_policy.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_crypto_policy.py](../backend/tests/unit/test_crypto_policy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_random_tokens_have_stable_nonplaintext_digests` | test_crypto_policy.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_crypto_policy.py](../backend/tests/unit/test_crypto_policy.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_generated_access_token_claims` | test_jwt.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_jwt.py](../backend/tests/unit/test_jwt.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_expired_token_rejected` | test_jwt.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_jwt.py](../backend/tests/unit/test_jwt.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_invalid_signature_rejected` | test_jwt.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_jwt.py](../backend/tests/unit/test_jwt.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_payload_tampering_rejected` | test_jwt.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_jwt.py](../backend/tests/unit/test_jwt.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_required_claims_rejected` | test_jwt.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_jwt.py](../backend/tests/unit/test_jwt.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_malformed_claims_rejected_safely` | test_jwt.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_jwt.py](../backend/tests/unit/test_jwt.py) | Install dependencies; enable isolated PostgreSQL execution |
-| `test_public_registration_cannot_accept_role_fields` | test_security.py | Input/credential validation | Unit | Pytest / HTTPX / PostgreSQL as applicable | **Blocked; authored** | [backend/tests/unit/test_security.py](../backend/tests/unit/test_security.py) | Install dependencies; enable isolated PostgreSQL execution |
-| FE-01 | withholds protected content when authentication fails | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/components/protected.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-02 | coordinates concurrent expired requests into one refresh | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/services/api.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-03 | does not echo HTML proxy failures or retry indefinitely | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/services/api.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-04 | sends same-origin credentials and the current CSRF header | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/services/api.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-05 | propagates failed refresh without an infinite retry loop | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/services/api.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-06 | retries a private request only once even if refresh succeeds | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/services/api.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-07 | reuses a rotation completed by another tab while waiting for a lock | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/services/api.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-08 | rejects invalid registration before sending a request | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/form.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-09 | clears previous-user private data before navigating after login | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/login-cache.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-10 | submits valid registration data and displays the generic success | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-11 | disables submission while the same request is pending | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-12 | renders failure feedback: Invalid email or password | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-13 | renders failure feedback: Check the submitted fields | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-14 | renders failure feedback: Network unavailable | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-15 | rejects a registration password [REDACTED] length 11 | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-16 | rejects a registration password [REDACTED] length 129 | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-17 | accepts a registration password [REDACTED] the 12-character boundary | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-18 | accepts a registration password [REDACTED] the 128-character boundary | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/auth/workflows.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-19 | targets the selected membership and refreshes its state after approval | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/institutions/admin.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-20 | renders platform denial without private review rows | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/institutions/admin.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-21 | blocks academic submission with no education level | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/institutions/browser.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-22 | displays an empty membership state | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/institutions/browser.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-23 | requires a valid name and slug before requesting platform review | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/institutions/register.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-24 | submits institution details for review without granting an administrative role | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/institutions/register.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-25 | saves edited profile through the API | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/users/profile.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| FE-26 | clears application-managed private caches when logging out | UI/network/private-state regression | Unit/component | Vitest + RTL | **Passed** | `src/features/users/security.test.tsx`; `.artifacts/frontend.xml` | Does not prove backend/browser behavior |
-| E2E-01 | Onboarding and membership approval | Cross-service/browser integration | E2E | Playwright | **Blocked; discovered** | `frontend/e2e/*.spec.ts`; discovery log | Docker/browser stack execution |
-| E2E-02 | Password recovery | Cross-service/browser integration | E2E | Playwright | **Blocked; discovered** | `frontend/e2e/*.spec.ts`; discovery log | Docker/browser stack execution |
-| E2E-03 | Selective session revocation | Cross-service/browser integration | E2E | Playwright | **Blocked; discovered** | `frontend/e2e/*.spec.ts`; discovery log | Docker/browser stack execution |
-| E2E-04 | Unauthorized navigation and browser origin | Cross-service/browser integration | E2E | Playwright | **Blocked; discovered** | `frontend/e2e/*.spec.ts`; discovery log | Docker/browser stack execution |
-| E2E-05 | User switching and cookie isolation | Cross-service/browser integration | E2E | Playwright | **Blocked; discovered** | `frontend/e2e/*.spec.ts`; discovery log | Docker/browser stack execution |
-| E2E-06 | Failed authentication | Cross-service/browser integration | E2E | Playwright | **Blocked; discovered** | `frontend/e2e/*.spec.ts`; discovery log | Docker/browser stack execution |
-| INF-01 | Fresh startup / migrations / readiness / internal DNS / proxy | Availability / persistence | Infrastructure | Compose / Python probes | **Blocked; authored** | `scripts/run-acceptance.py` and probe scripts | Docker permissions |
-| INF-02 | Backend recreation preserves sentinel | Availability / persistence | Infrastructure | Compose / Python probes | **Blocked; authored** | `scripts/run-acceptance.py` and probe scripts | Docker permissions |
-| INF-03 | PostgreSQL recreation preserves sentinel | Availability / persistence | Infrastructure | Compose / Python probes | **Blocked; authored** | `scripts/run-acceptance.py` and probe scripts | Docker permissions |
-| INF-04 | Disposable-source backend/frontend hot reload | Availability / persistence | Infrastructure | Compose / Python probes | **Blocked; authored** | `scripts/run-acceptance.py` and probe scripts | Docker permissions |
-| REGRESSION-01 | Remove refresh coordination in temporary copy | Undetected duplicate refresh | Negative control | Vitest + Python | **Passed experiment** | `.artifacts/regression-demo.json` | No production safeguard was removed |
-| AUD-01 | Full npm audit | Supply chain | Audit | npm | **Standalone blocked** | npm-audit.log; upgrade install reported zero | Registry DNS; repeat standalone audit |
-| AUD-02 | Production npm audit | Runtime supply chain | Audit | npm | **Blocked** | npm-production-audit.log | Registry DNS |
-| AUD-03 | Python package audit | Runtime/test dependencies | Audit | pip-audit | **Blocked** | python-audit.log | Missing tool / PyPI DNS |
+December 15, 2026 · Asia/Kolkata
 
-## Bugs and engineering improvements
+**Phase 1 isolated acceptance passed.** All 27 stages exited successfully, including project cleanup. No mandatory suite blockers remain. The final regression repeated all 117 backend cases, 26 frontend cases and six Chromium journeys with zero failures, skips or unexecuted cases. Lint, typecheck and production build also passed again. Repetitions are excluded from the distinct count.
 
-- Configuration validation now hides input dictionaries to prevent startup errors from echoing credentials; test-database guard failures are converted to structured validation errors. Tests are authored but backend execution remains blocked.
-- Static inspection found that UUID construction on a signed list/dict session claim could escape as AttributeError/500. Added shared decode_access type/UUID validation, used by the real dependency. Pure JWT and HTTP regression tests are authored; backend runtime verification remains blocked.
-- Unit tests no longer require database initialization. Database fixtures validate the actual engine/database, retain migration catalogs, migrate once, clean business records per test and restore migration head after destructive cases.
-- Registration and refresh races now synchronize at real database boundaries, with independent request sessions and deadlines. PostgreSQL-only test connections have bounded statement/lock waits. No uniqueness constraint or security policy was weakened.
-- Added tenant decision tables with positive controls and unchanged role/audit assertions; added one-winner membership-decision and terminal-state tests.
-- Added accessible session-row labels for deterministic browser selection. No session API or authority was added.
-- Added frontend pending/error/boundary, academic validation, institution-review, cache and API retry tests. Renamed Vitest config to .mts and used import.meta.url to avoid its ESM/CommonJS warning. Coverage artifacts are excluded from lint/Docker context.
-- Added isolated named storage only to the browser test PostgreSQL service, label-checked fresh-run cleanup, readiness health checks, persistence sentinel and watcher experiments. Never merged development Compose into tests.
-- The root acceptance script now records ordered stages and nonzero exits, with independent local validation and sanitized logs. Test-only package tooling is installed only in the testing image.
+Both npm audits reported zero known vulnerabilities. pip-audit found no known vulnerabilities in 70 audited distributions, including pip 26.3.1. It skipped the unpublished local campus-foundation package. All three audit commands completed.
 
-## Retained / new / consolidated
+## Isolated execution
 
-Retained original API and tenancy flows, all six frontend cases and original test.py. Expanded existing tests in place for concurrent refresh and SMTP rollback. Consolidated original basic Argon2/digest checks into stronger salt/boundary/encoding tests and moved unit schema/configuration tests under tests/unit. Replaced the weak two-request registration race with synchronized two/many/distinct controls. No meaningful positive/negative assertion was intentionally dropped. New source test catalog and requirement mapping are in [test-cases.md](test-cases.md).
+Run `./scripts/test-acceptance.sh` from the repository root. It selects only `compose.test.yaml` and project `campus-acceptance`. The tests ran sequentially against PostgreSQL 17. The pytest fixture compared the engine URL with TEST_DATABASE_URL and checked the connected database name against the configured `campus_unit_test` before migration or cleanup. The live probe verified `campus_test` at Alembic head `0001`. Only the labeled acceptance volume was reset. Development storage and the original test.py were preserved.
 
-## Reproduction and final gates
+| Category | Total | Passed | Failed | Skipped | Unexecuted | Findings and fixes |
+|---|---:|---:|---:|---:|---:|---|
+| Backend unit | 44 | 44 | 0 | 0 | 0 | Nullable and invalid password encodings rejected |
+| Migration | 2 | 2 | 0 | 0 | 0 | Round trip, catalog, metadata and existing row preservation |
+| Database | 4 | 4 | 0 | 0 | 0 | Schema, foreign keys, unique, NULL and check constraints |
+| API | 16 | 16 | 0 | 0 | 0 | Passwordless login denial, cookie lifetime, institution and membership workflows |
+| Security | 42 | 42 | 0 | 0 | 0 | Fixed both review decisions. Verified CSRF, session revocation, replay, role and tenant boundaries |
+| Concurrency | 9 | 9 | 0 | 0 | 0 | Registration, refresh, logout, revocation and competing membership decisions |
+| Frontend unit and component | 26 | 26 | 0 | 0 | 0 | Ten Vitest files |
+| Chromium E2E | 6 | 6 | 0 | 0 | 0 | Four selector failures resolved. Real frontend, API, Mailpit and PostgreSQL |
+| **Distinct test cases** | **149** | **149** | **0** | **0** | **0** | **117 backend, 26 frontend, 6 browser** |
+| Frontend quality checks | 3 | 3 | 0 | 0 | 0 | ESLint, TypeScript and production webpack build with standalone packaging |
+| Infrastructure stages | 8 | 8 | 0 | 0 | 0 | Corrected watcher image isolation |
+| Dependency audits | 3 | 3 | 0 | 0 | 0 | npm full, npm production and pip-audit |
 
-```sh
-# Full suite, separate *_test DBs and isolated project:
-./scripts/test-acceptance.sh
-# A single ordered category:
-./scripts/test-acceptance.sh --category concurrency
-# Independent local checks and exact command logs:
-python3 scripts/record-validation.py
-# Negative control, leaving real source unchanged:
-python3 scripts/demonstrate-refresh-regression.py
-# Explicit dependency checks:
-npm --prefix frontend audit --cache /tmp/campus-npm-cache
-npm --prefix frontend audit --cache /tmp/campus-npm-cache --omit=dev
-cd backend
-UV_CACHE_DIR=/tmp/campus-uv-cache uv sync
-uv run pip-audit
-```
+Infrastructure counts the eight runner stages from live-stack through hot-reload excluding browser. These cover clean startup and PostgreSQL health, network/readiness, sentinel creation, backend recreation and persistence, PostgreSQL recreation and persistence, and hot reload with runtime restoration. The backend startup command chains Alembic, guarded seeding and server startup. There is no separate migration container in this stack. The live probe checked DNS, health, readiness, frontend login, API proxy and Mailpit. Real inbox verification and password recovery demonstrated delivery.
 
-See [test-strategy.md](test-strategy.md) for one-case/file, coverage and Playwright headed/UI commands. Fix actual backend/browser failures before marking Phase 1 accepted; do not change expected security behavior to obtain green tests. Re-run the complete regression suite after any backend fix or further upgrade. Keep reports from separate attempts distinct.
+## Failure analysis
 
-Google OAuth remains configuration-dependent and live-unverified. Production HTTPS browser cookie enforcement, child-data protection, guardian consent, retention/deletion, deployment/edge rate limits, backup/restore and operational security remain separate launch requirements. Current password validation differs between Python Unicode classification and frontend ASCII regexes for some non-ASCII inputs; the added common-policy boundary tests cover ASCII inputs. Decide a documented Unicode policy before internationalized production use rather than silently changing it during testing.
+| First observation | Classification | Evidence and resolution |
+|---|---|---|
+| 40 unit passes, one failure | Application bug | Argon2 attempted to encode NULL and raised AttributeError. Validate the stored encoding before parsing. |
+| Review of the login fallback | Application bug found by inspection | A fixed dummy match could sign in an active passwordless user. Randomize the dummy and independently require a real hash after comparison. Both matching and nonmatching controls returned the same 401 as an unknown account, without session or identity changes. |
+| Intermediate 43 passes and one failed token test | Incorrect test expectation introduced during editing | Removed a misplaced Argon2 prefix check from the random-token test. Retained it for hashes. |
+| API 15/16 | Application contract bug | Max-Age existed, Expires was absent. Added matching absolute expiry and verified the parsed dates. |
+| Security 40/42 | Application bug | Approval and rejection raised MissingGreenlet on updated_at. Flush and explicitly refresh the generated timestamp before serialization. New assertions compare the response with committed state. |
+| First backend regression 114/117 | Same application failures | This pass reused the original test image and reproduced the cookie and two review failures. |
+| E2E-02, 04, 06 | Test fixture problem | Ambiguous alert matched Next.js route announcements. Scope alerts to main. |
+| E2E-01 | Test fixture problem | Exact label lookup found zero options. Use the accessible combobox role and name while preserving the two-option and approval assertions. |
+| Watchers observed both changes but restoration failed | Environment configuration | Build tag replaced the runtime frontend. First browser regression could not start. A dedicated watcher image restored healthy runtime services. |
+| pip-audit reported 12 entries | Dependency configuration | Six distinct advisory IDs affected pip 25.0.1. Pinned pip 26.3.1 in the shared backend base stage and rebuilt. |
+
+Earlier Docker access and host DNS failures were environment blockers. The isolated run used Docker access and working registry connectivity. No test was classified as flaky. The four first-pass browser failures have masked screenshots and response traces in `.artifacts/failures/`. Traces record timing, method, route or resource type and status. Full Playwright archives can contain credentials, session cookies and email action tokens, so raw tracing was disabled. The E2E-01 screenshot covers the primary student page. The separate admin selector failure is recorded in the Playwright log.
+
+## Coverage and evidence
+
+Backend coverage measured 586/712 statements (82.30%) and 62/138 branches (44.93%), for 76.24% combined. Selected frontend coverage measured 87.78% statements, 75.19% branches, 82.14% functions and 100% lines. Frontend scope covers services, feature components and Protected. These measurements leave untested paths.
+
+Ignored evidence is local to this checkout. See `.artifacts/initial/` for the original unit failure and fixed run, `.artifacts/first-full/` for the first stack attempt and `.artifacts/summary.json`, per-stage logs, JUnit XML and coverage files for the clean rerun. Category deselections reflect partitioning. Later runs replace those files. See the [case catalog](test-cases.md), [testing workbook](testing-lab.md) and [reproduction guide](test-strategy.md).
+
+## Outstanding launch work
+
+Live Google OAuth remains unverified. The local identity test does not contact Google. Production HTTPS cookie behavior, child safety and data protection, guardian consent, retention and deletion, operational security, edge rate limiting and backup restoration need separate production validation. The existing Unicode password policy differs between the frontend and backend outside the common ASCII cases. Phase 2 remains out of scope.

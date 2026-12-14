@@ -89,3 +89,18 @@ The headed container uses Xvfb, not a native Mac browser window; the UI command 
 pytest-cov and matching Vitest V8 tooling produce branch/statement/line reports. No arbitrary 100% threshold is configured. Frontend coverage includes services, features and Protected; it excludes app pages and framework internals. Several existing components are single-line functions, making line coverage especially misleading. Missing critical backend/browser execution is tracked separately from percentages.
 
 .artifacts contains JUnit reports, per-stage logs, summary.json, local-results.json and a negative-control result. New runs replace their own reports; do not interpret an old artifact as a new pass. `scripts/record-validation.py` records independent local checks even if Docker preflight blocks the mandatory suite. Unit-test report creation is not evidence of real-browser execution.
+
+## Phase 2A additions
+
+Run the same isolated entrypoint. The category hook now includes test_event_api.py. Tests run on the same two isolated databases sequentially, with the browser stack separate. The session fixture snapshots the 17 actual seed rows after migration and restores them after truncation. The tenant fixture uses the real permission grants. The original exact inventory and permission checks now include the four new tables and eight new grants. The 0001 downgrade test independently checks the old inventory count and original grants.
+
+| Suite | New risk coverage |
+|---|---|
+| unit | Aware time ranges, age, team capacity, slug policy, transitions and edit eligibility |
+| migration | Upgrade and downgrade with retained institution and user, seed idempotence and role scope |
+| database | CHECK, unique, composite and foreign key failures, tree cycles and interval containment |
+| api | Draft CRUD, pagination, categories, venue capacity and locked states |
+| security | Anonymous users, guessed IDs, mass assignment, CSRF, permission revocation and no-write evidence |
+| concurrency | Same-version edits through two independent requests, one committed winner and one audit |
+
+Publication races and browser event journeys require the later lifecycle and UI. Tests of the pure graph do not prove the existence of lifecycle handlers.

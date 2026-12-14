@@ -8,9 +8,13 @@ hasher = PasswordHasher()
 def now(): return datetime.now(timezone.utc)
 def digest(value): return hashlib.sha256(value.encode()).hexdigest()
 def opaque(): return secrets.token_urlsafe(48)
-def verify(password, hashed):
+def verify(password: str, hashed: str | None) -> bool:
+    # OAuth-only accounts have NULL here. Argon2 encodes strings before parsing
+    # the hash, so None would raise AttributeError before a verification error.
+    if not hashed or not hashed.isascii():
+        return False
     try: return hasher.verify(hashed, password)
-    except (VerificationError, InvalidHashError, TypeError): return False
+    except (VerificationError, InvalidHashError): return False
 def access(user_id, session_id):
     return jwt.encode({"sub":str(user_id), "sid":str(session_id), "type":"access", "iat":now(), "exp":now()+timedelta(minutes=settings().jwt_access_token_expire_minutes)}, settings().jwt_secret, algorithm="HS256")
 

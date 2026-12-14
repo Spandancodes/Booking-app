@@ -1,3 +1,4 @@
+import './diagnostics';
 import {test,expect} from '@playwright/test';
 import {registerVerified,login,emailToken,password} from './helpers';
 
@@ -19,7 +20,7 @@ test('E2E-02 password recovery rejects the old password',async({page,request})=>
  await page.getByLabel('email',{exact:true}).fill(email);
  await page.getByLabel('password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Continue'}).click();
- await expect(page.getByRole('alert')).toContainText('Invalid email or password');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('Invalid email or password');
  await login(page,email,'replacement-student-123');
 });
 

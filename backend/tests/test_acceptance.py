@@ -180,7 +180,11 @@ async def test_migration_roundtrip_and_metadata(client):
     await migration(('upgrade','head'))
     async with Session() as db:
         assert len((await db.scalars(select(Role))).all())==6
-        assert len((await db.scalars(select(Permission))).all())==2
+        assert set(await db.scalars(select(Permission.name))) == {
+            "members.manage", "institution.manage", "events.create", "events.edit",
+            "events.approve", "events.publish", "events.cancel", "events.assign",
+            "venues.manage", "categories.manage",
+        }
     from alembic.migration import MigrationContext
     from alembic.autogenerate import compare_metadata
     from app.db.base import Base

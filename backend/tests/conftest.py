@@ -32,15 +32,23 @@ async def migrated_database():
     if engine.url != __import__("sqlalchemy").engine.make_url(TEST_URL):
         raise RuntimeError("Application engine does not target TEST_DATABASE_URL")
     async with engine.connect() as db:
-        assert (await db.scalar(text("SELECT current_database()"))).endswith("_test")
+        actual = await db.scalar(text("SELECT current_database()"))
+        assert actual == engine.url.database and actual.endswith("_test")
         await db.rollback()
     await engine.dispose()
     await migration(("downgrade","base"))
     await migration(("upgrade","head"))
-    yield
+    # Snapshot the actual migrated catalog once. Restore it between tests even
+    # when a platform administrator has modified or removed a seed category.
+    from app.db.models import Category
+    from sqlalchemy import select
+    async with engine.connect() as db:
+        catalog = [dict(row) for row in (await db.execute(select(Category.__table__))).mappings()]
+    await engine.dispose()
+    yield catalog
     await engine.dispose()
 
-async def clean_business_data():
+async def clean_business_data(catalog):
     from app.db.base import Base
     from app.db.session import engine
     import app.db.models
@@ -49,6 +57,8 @@ async def clean_business_data():
     tables=[table.name for table in Base.metadata.sorted_tables if table.name not in keep]
     async with engine.begin() as db:
         await db.execute(text("TRUNCATE " + ",".join('"'+t+'"' for t in tables) + " CASCADE"))
+        if catalog:
+            await db.execute(app.db.models.Category.__table__.insert(),catalog)
     await engine.dispose()
 
 @pytest.fixture
@@ -56,7 +66,7 @@ async def client(migrated_database,monkeypatch,request):
     from app.main import app, attempts
     from app.db.session import engine
     from httpx import AsyncClient, ASGITransport
-    await clean_business_data()
+    await clean_business_data(migrated_database)
     attempts.clear()
     smtp=AsyncMock()
     monkeypatch.setattr("app.modules.auth.service.aiosmtplib.send",smtp)
@@ -68,7 +78,7 @@ async def client(migrated_database,monkeypatch,request):
         if request.node.get_closest_marker("migration"):
             await engine.dispose()
             await migration(("upgrade","head"))
-        await clean_business_data()
+        await clean_business_data(migrated_database)
         await engine.dispose()
 
 def pytest_collection_modifyitems(items):
@@ -79,7 +89,7 @@ def pytest_collection_modifyitems(items):
         elif "migration" in name: category="migration"
         elif "constraints" in str(item.path): category="database"
         elif any(word in name for word in ("concurrent","serializes")): category="concurrency"
-        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py")): category="api"
+        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py", "test_lifecycle_api.py")): category="api"
         else: category="security"
         item.add_marker(getattr(pytest.mark,category))
         item.user_properties.append(("case_id",item.nodeid))

@@ -47,7 +47,7 @@ async def test_schema_inventory_and_column_contract(client):
     async with engine.connect() as db:
         def examine(connection):
             schema=inspect(connection)
-            assert set(schema.get_table_names())==expected|{'alembic_version'}
+            assert set(schema.get_table_names())==expected|{'alembic_version','categories','venues','events','event_categories','event_approval_requests'}
             columns={c['name']:c for c in schema.get_columns('users')}
             assert columns['first_name']['nullable'] is False
             assert columns['password_hash']['nullable'] is True

@@ -9,7 +9,7 @@ from app.dependencies.auth import current
 from .schemas import Register,Login,Email,Token,Reset
 from .service import send_token,issue,revoke,lock_user
 router=APIRouter(prefix="/auth",tags=["Authentication"])
-DUMMY=hasher.hash("unused-password-12345")
+DUMMY=hasher.hash(secrets.token_urlsafe(32))
 @router.post("/register",status_code=202)
 async def register(body:Register,db=Depends(session, scope="function")):
     email=str(body.email).strip().lower()
@@ -23,8 +23,11 @@ async def register(body:Register,db=Depends(session, scope="function")):
 @router.post("/login")
 async def login(body:Login,response:Response,db=Depends(session, scope="function")):
     user=await db.scalar(select(User).where(User.email==str(body.email).lower()).with_for_update())
-    valid=await run_in_threadpool(verify, body.password, user.password_hash if user and user.password_hash else DUMMY)
-    if not valid or not user or user.status!="active": raise HTTPException(401,"Invalid email or password")
+    # Always perform Argon2 work for missing accounts and absent passwords.
+    # A dummy match is timing padding only and must never authorize a session.
+    stored = user.password_hash if user else None
+    valid = await run_in_threadpool(verify, body.password, stored or DUMMY)
+    if not stored or not valid or not user or user.status!="active": raise HTTPException(401,"Invalid email or password")
     user.last_login_at=now()
     await issue(db,response,user)
     return {"message":"Signed in"}

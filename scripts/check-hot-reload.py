@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix='campus-hot-reload-',dir=ROOT/'.artifact
     override=temporary/'override.json'
     override.write_text(json.dumps({'services':{
         'backend':{'command':['uvicorn','app.main:app','--host','0.0.0.0','--port','8000','--reload','--no-access-log'],'volumes':[str(temporary/'app')+':/app/app']},
-        'frontend':{'build':{'context':str(ROOT/'frontend'),'target':'build'},'command':['npm','run','dev','--','--hostname','0.0.0.0','--webpack'],'volumes':[str(temporary/'src')+':/app/src']}
+        'frontend':{'image':'campus-acceptance-frontend-watch:local','build':{'context':str(ROOT/'frontend'),'target':'build'},'command':['npm','run','dev','--','--hostname','0.0.0.0','--webpack'],'volumes':[str(temporary/'src')+':/app/src']}
     }}))
     try:
         run(BASE+['-f',str(override),'up','--build','-d','backend','frontend'])

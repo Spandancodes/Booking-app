@@ -1,8 +1,10 @@
-# Campus foundation — Phase 1
+# Campus foundation — Phase 2A
 
 An initial implementation of user authentication, private profiles, institutions and scoped memberships. Existing `test.py` is preserved. No event, ticketing or payment modules are included.
 
-**Status: Phase 1.2 implemented; mandatory acceptance remains blocked.** The latest run passed 26 frontend tests, lint, TypeScript and production build. Backend and browser execution remain blocked by Docker permissions/Python dependency installation. See [current acceptance report](docs/acceptance-report.md), [test strategy](docs/test-strategy.md), [test catalog](docs/test-cases.md) and [practical laboratory](docs/testing-lab.md).
+**Phase 2A backend foundation passed isolated acceptance.** The 185 distinct tests include all Phase 1 cases and 36 new backend cases. Revision 0002 implements event drafts, categories and venues. Approval, publication and event UI remain future work. See the [engineering walkthrough](docs/phase-2-engineering-walkthrough.md) and [ERD](docs/erd.md).
+
+**Phase 1.2 isolated acceptance passed on December 15, 2026.** All 149 distinct tests and 27 runner stages passed. Live Google OAuth and production child-safety checks remain outstanding. See [current acceptance report](docs/acceptance-report.md), [test strategy](docs/test-strategy.md), [test catalog](docs/test-cases.md) and [practical laboratory](docs/testing-lab.md).
 
 ## Start
 

@@ -43,12 +43,20 @@ def test_password_salts_and_plaintext_exclusion():
     # Arrange / Act: use the real application hasher twice, never a stub.
     first, second = hasher.hash(password), hasher.hash(password)
     # Assert: salting changes storage without changing successful verification.
+    assert first.startswith("$argon2id$")
     assert first != second
     assert password not in first and password not in second
     assert verify(password, first) and verify(password, second)
 
 
-@pytest.mark.parametrize("stored", [None, "", "not-a-hash", "$argon2id$broken"])
+def test_wrong_password_with_valid_hash():
+    assert not verify("wrong", hasher.hash("laboratory-password-123"))
+
+
+@pytest.mark.parametrize("stored", [
+    None, "", "not-a-hash", "$argon2id$broken", "méformed",
+    pytest.param("laboratory-password-123", id="matching-plaintext"),
+])
 def test_malformed_password_hash_fails_closed(stored):
     # Corrupted/OAuth-only records must reject credentials, not crash authentication.
     assert verify("laboratory-password-123", stored) is False
@@ -98,7 +106,7 @@ cd backend && uv run pytest tests/unit/test_crypto_policy.py -q
 ```
 
 13. **Expected output:** Each accepted partition passes; each rejected partition raises the documented validation error.
-14. **Actual execution result:** Blocked: pytest absent; dependency sync failed DNS.
+14. **Actual execution result:** Passed within the 44-case backend unit suite. See Experiment 12 for the original failure.
 15. **Debugging procedure:** Check installed Python environment, then distinguish validation failure from hash parser failure.
 16. **Limitations/related tests:** These tests do not prove persisted storage; API tests inspect PostgreSQL password_hash. See the source catalog and acceptance report for related coverage.
 
@@ -202,7 +210,7 @@ cd backend && uv run pytest tests/unit/test_jwt.py -q
 ```
 
 13. **Expected output:** All valid cases decode; every invalid case raises a specific JWT validation error.
-14. **Actual execution result:** Blocked: backend test dependencies unavailable.
+14. **Actual execution result:** Passed in the backend unit suite.
 15. **Debugging procedure:** Check which claim failed; never print the encoded token or JWT secret.
 16. **Limitations/related tests:** Issuer/audience are not configured; database session revocation is tested separately. See the source catalog and acceptance report for related coverage.
 
@@ -271,7 +279,7 @@ async def test_concurrent_registration_invariants(client,monkeypatch,count,disti
 ```
 
 13. **Expected output:** All duplicate requests return generic 202; DB count is one; distinct control creates distinct users.
-14. **Actual execution result:** Blocked: Docker socket permission denied.
+14. **Actual execution result:** All three synchronized registration variants passed on PostgreSQL.
 15. **Debugging procedure:** A barrier timeout is setup failure; SQLSTATE/row counts diagnose DB behavior. Do not weaken uniqueness.
 16. **Limitations/related tests:** The wrapper only synchronizes real SQL. It does not mock away the contested insert. See the source catalog and acceptance report for related coverage.
 
@@ -348,7 +356,7 @@ docker compose -p campus-acceptance -f compose.test.yaml run --build --rm backen
 ```
 
 13. **Expected output:** Affected family returns 401; unrelated sessions return 200; revoked JWT access also returns 401.
-14. **Actual execution result:** Blocked before backend execution.
+14. **Actual execution result:** Both replay and selective revocation cases passed on PostgreSQL.
 15. **Debugging procedure:** Inspect only session IDs, family IDs and revoked_at; never raw token values.
 16. **Limitations/related tests:** A refresh-only design would not immediately invalidate JWTs; this application additionally checks the session row. See the source catalog and acceptance report for related coverage.
 
@@ -404,7 +412,7 @@ docker compose -p campus-acceptance -f compose.test.yaml run --build --rm backen
 ```
 
 13. **Expected output:** Own admin/platform succeeds; others deny without database or audit side effects.
-14. **Actual execution result:** Blocked: PostgreSQL execution unavailable through Docker.
+14. **Actual execution result:** All six actor variants passed.
 15. **Debugging procedure:** First run the positive control. If everyone denies, check migration role catalog before authorization logic.
 16. **Limitations/related tests:** UI hiding is not security; no additional authority is inferred from token/UI claims. See the source catalog and acceptance report for related coverage.
 
@@ -462,7 +470,7 @@ docker compose -p campus-acceptance -f compose.test.yaml run --build --rm backen
 ```
 
 13. **Expected output:** One request succeeds and one conflicts; final state and audit agree.
-14. **Actual execution result:** Blocked before integration execution.
+14. **Actual execution result:** Passed. One decision committed and one returned 409.
 15. **Debugging procedure:** Check barrier timeout versus lock/statement timeout; verify transaction commit occurs before response.
 16. **Limitations/related tests:** No revoke endpoint is added; revoked-membership permission removal is tested by controlled fixture state. See the source catalog and acceptance report for related coverage.
 
@@ -511,7 +519,7 @@ docker compose -p campus-acceptance -f compose.test.yaml run --build --rm backen
 ```
 
 13. **Expected output:** Rejected writes return 403 without changes; trusted request updates the record.
-14. **Actual execution result:** Blocked: backend unavailable.
+14. **Actual execution result:** Passed. The API state checks and E2E-04 both ran.
 15. **Debugging procedure:** Check cookie/header/Origin separately; HTTPX does not enforce SameSite, CORS or Secure like a browser.
 16. **Limitations/related tests:** CORS governs browser cross-origin access; CSRF is unwanted authenticated action; XSS executes hostile code in the trusted origin. HTTPS enforcement remains configuration-dependent. See the source catalog and acceptance report for related coverage.
 
@@ -578,7 +586,7 @@ async def test_schema_inventory_and_column_contract(client):
     async with engine.connect() as db:
         def examine(connection):
             schema=inspect(connection)
-            assert set(schema.get_table_names())==expected|{'alembic_version'}
+            assert set(schema.get_table_names())==expected|{'alembic_version','categories','venues','events','event_categories'}
             columns={c['name']:c for c in schema.get_columns('users')}
             assert columns['first_name']['nullable'] is False
             assert columns['password_hash']['nullable'] is True
@@ -598,7 +606,7 @@ docker compose -p campus-acceptance -f compose.test.yaml run --build --rm backen
 ```
 
 13. **Expected output:** Expected 23502/23503/23505/23514 errors; exact table set; upgrade/check preserve sentinel.
-14. **Actual execution result:** Blocked before PostgreSQL execution.
+14. **Actual execution result:** Four constraint cases and two migration cases passed.
 15. **Debugging procedure:** Check SQLSTATE instead of accepting arbitrary IntegrityError; use a new transaction after rollback.
 16. **Limitations/related tests:** 16 business tables plus Alembic version table. Only one schema revision currently exists. See the source catalog and acceptance report for related coverage.
 
@@ -616,6 +624,7 @@ docker compose -p campus-acceptance -f compose.test.yaml run --build --rm backen
 10. **Complete test implementation:**
 
 ```typescript
+import './diagnostics';
 import {test,expect} from '@playwright/test';
 import {registerVerified,login,emailToken,password} from './helpers';
 
@@ -637,7 +646,7 @@ test('E2E-02 password recovery rejects the old password',async({page,request})=>
  await page.getByLabel('email',{exact:true}).fill(email);
  await page.getByLabel('password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Continue'}).click();
- await expect(page.getByRole('alert')).toContainText('Invalid email or password');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('Invalid email or password');
  await login(page,email,'replacement-student-123');
 });
 
@@ -696,7 +705,7 @@ docker compose -p campus-acceptance -f compose.test.yaml run --build --rm e2e np
 ```
 
 13. **Expected output:** E2E-02/03/05 pass; no trace/screenshot reveals tokens; other context remains valid.
-14. **Actual execution result:** Six E2E cases discovered but no browser execution: Docker preflight blocked.
+14. **Actual execution result:** Six Chromium journeys passed against the live isolated stack. See Experiment 15 for first-run failures.
 15. **Debugging procedure:** Use UI mode from strategy; inspect safe request status and record IDs, not action links.
 16. **Limitations/related tests:** Browser cookie tests over HTTP cannot establish production HTTPS deployment security. See the source catalog and acceptance report for related coverage.
 
@@ -757,7 +766,7 @@ python3 scripts/demonstrate-refresh-regression.py
 ```
 
 13. **Expected output:** Negative control reports that the targeted mutant fails while production source is unchanged.
-14. **Actual execution result:** Executed and passed negative control. Docker persistence/hot-reload probes remain blocked.
+14. **Actual execution result:** The earlier negative control passed. Both recreation probes, both watchers and runtime restoration passed in the December 15 run.
 15. **Debugging procedure:** If zero tests collect, fix temporary root/module resolution; a collection failure is not a successful mutant detection.
 16. **Limitations/related tests:** The copy experiment demonstrates regression sensitivity, not historical proof of test-driven development. Run full acceptance for infrastructure/audits. See the source catalog and acceptance report for related coverage.
 
@@ -802,15 +811,23 @@ async def migrated_database():
     if engine.url != __import__("sqlalchemy").engine.make_url(TEST_URL):
         raise RuntimeError("Application engine does not target TEST_DATABASE_URL")
     async with engine.connect() as db:
-        assert (await db.scalar(text("SELECT current_database()"))).endswith("_test")
+        actual = await db.scalar(text("SELECT current_database()"))
+        assert actual == engine.url.database and actual.endswith("_test")
         await db.rollback()
     await engine.dispose()
     await migration(("downgrade","base"))
     await migration(("upgrade","head"))
-    yield
+    # Snapshot the actual migrated catalog once. Restore it between tests even
+    # when a platform administrator has modified or removed a seed category.
+    from app.db.models import Category
+    from sqlalchemy import select
+    async with engine.connect() as db:
+        catalog = [dict(row) for row in (await db.execute(select(Category.__table__))).mappings()]
+    await engine.dispose()
+    yield catalog
     await engine.dispose()
 
-async def clean_business_data():
+async def clean_business_data(catalog):
     from app.db.base import Base
     from app.db.session import engine
     import app.db.models
@@ -819,6 +836,8 @@ async def clean_business_data():
     tables=[table.name for table in Base.metadata.sorted_tables if table.name not in keep]
     async with engine.begin() as db:
         await db.execute(text("TRUNCATE " + ",".join('"'+t+'"' for t in tables) + " CASCADE"))
+        if catalog:
+            await db.execute(app.db.models.Category.__table__.insert(),catalog)
     await engine.dispose()
 
 @pytest.fixture
@@ -826,7 +845,7 @@ async def client(migrated_database,monkeypatch,request):
     from app.main import app, attempts
     from app.db.session import engine
     from httpx import AsyncClient, ASGITransport
-    await clean_business_data()
+    await clean_business_data(migrated_database)
     attempts.clear()
     smtp=AsyncMock()
     monkeypatch.setattr("app.modules.auth.service.aiosmtplib.send",smtp)
@@ -838,7 +857,7 @@ async def client(migrated_database,monkeypatch,request):
         if request.node.get_closest_marker("migration"):
             await engine.dispose()
             await migration(("upgrade","head"))
-        await clean_business_data()
+        await clean_business_data(migrated_database)
         await engine.dispose()
 
 def pytest_collection_modifyitems(items):
@@ -849,7 +868,7 @@ def pytest_collection_modifyitems(items):
         elif "migration" in name: category="migration"
         elif "constraints" in str(item.path): category="database"
         elif any(word in name for word in ("concurrent","serializes")): category="concurrency"
-        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py")): category="api"
+        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py")): category="api"
         else: category="security"
         item.add_marker(getattr(pytest.mark,category))
         item.user_properties.append(("case_id",item.nodeid))
@@ -892,11 +911,7 @@ from tests_support import post
 async def build_tenants():
     async with Session.begin() as db:
         roles={name:await db.scalar(select(Role).where(Role.name==name)) for name in ['student','organizer','faculty','institution_admin','platform_admin','volunteer']}
-        permissions=(await db.scalars(select(Permission))).all()
-        db.add_all([*roles.values(),*permissions]);await db.flush()
-        for permission in permissions:
-            if not await db.get(RolePermission,(roles['institution_admin'].id,permission.id)):
-                db.add(RolePermission(role_id=roles['institution_admin'].id,permission_id=permission.id))
+        # Test the migrated authorization matrix without manufacturing grants.
         schools=[Institution(name='School '+str(i),slug='school-'+str(i),institution_type='school',verification_status='approved') for i in range(2)]
         users={name:User(first_name='Fictional',last_name=name,email=name+'@example.org',password_hash=hasher.hash('tenancy-password-123'),email_verified_at=now()) for name in ['admin','student','platform','organizer','other_admin','other_student']}
         db.add_all([*schools,*users.values()]);await db.flush()
@@ -1185,8 +1200,15 @@ async def main(action,path):
     if config.app_env!='test': raise RuntimeError('Test environment required')
     require_test_database(config.database_url)
     async with engine.connect() as db:
-        if not (await db.scalar(text('SELECT current_database()'))).endswith('_test'):
+        actual = await db.scalar(text('SELECT current_database()'))
+        if actual != engine.url.database or not actual.endswith('_test'):
             raise RuntimeError('Unsafe actual database')
+        if action == 'services':
+            from alembic.config import Config
+            from alembic.script import ScriptDirectory
+            head = ScriptDirectory.from_config(Config('alembic.ini')).get_current_head()
+            assert head and await db.scalar(text('SELECT version_num FROM alembic_version')) == head
+            print('Connected to', actual, 'at Alembic head', head)
     file=Path(path)
     if action=='create':
         id=uuid.uuid4()
@@ -1211,7 +1233,6 @@ async def main(action,path):
     await engine.dispose()
     print('Infrastructure probe passed:',action)
 if __name__=='__main__': asyncio.run(main(sys.argv[1],sys.argv[2]))
-
 ```
 
 ### scripts/check-hot-reload.py
@@ -1246,7 +1267,7 @@ with tempfile.TemporaryDirectory(prefix='campus-hot-reload-',dir=ROOT/'.artifact
     override=temporary/'override.json'
     override.write_text(json.dumps({'services':{
         'backend':{'command':['uvicorn','app.main:app','--host','0.0.0.0','--port','8000','--reload','--no-access-log'],'volumes':[str(temporary/'app')+':/app/app']},
-        'frontend':{'build':{'context':str(ROOT/'frontend'),'target':'build'},'command':['npm','run','dev','--','--hostname','0.0.0.0','--webpack'],'volumes':[str(temporary/'src')+':/app/src']}
+        'frontend':{'image':'campus-acceptance-frontend-watch:local','build':{'context':str(ROOT/'frontend'),'target':'build'},'command':['npm','run','dev','--','--hostname','0.0.0.0','--webpack'],'volumes':[str(temporary/'src')+':/app/src']}
     }}))
     try:
         run(BASE+['-f',str(override),'up','--build','-d','backend','frontend'])
@@ -1266,5 +1287,121 @@ with tempfile.TemporaryDirectory(prefix='campus-hot-reload-',dir=ROOT/'.artifact
     finally:
         # Restore isolated runtime services before removing the mounted copies.
         run(BASE+['up','-d','--force-recreate','--wait','backend','frontend'])
-
 ```
+
+## Experiment 12 — Passwordless accounts and timing padding
+
+### A nullable database column reaches a string API
+
+The original unit run passed 40 cases and failed `test_malformed_password_hash_fails_closed[None]`. A missing password should produce `False`. Instead Argon2 tried to encode `None` as ASCII and raised `AttributeError`. The nullable Text column in [User](../backend/app/modules/users/models.py) is intentional. An external identity can exist without a local password. The change-password route passes the column directly to [verify](../backend/app/core/security.py).
+
+Before the fix, the verifier relied on the parser to reject every bad input.
+
+```python
+try: return hasher.verify(hashed, password)
+except (VerificationError, InvalidHashError, TypeError): return False
+```
+
+After the fix, the verifier checks that there is an ASCII encoding to parse. It leaves format validation and the actual comparison to Argon2.
+
+```python
+if not hashed or not hashed.isascii():
+    return False
+try: return hasher.verify(hashed, password)
+except (VerificationError, InvalidHashError): return False
+```
+
+Catching every AttributeError could conceal a programming mistake inside the library. The [unit cases](../backend/tests/unit/test_crypto_policy.py) cover valid salted Argon2id hashes, wrong passwords, NULL, empty, truncated, non-ASCII and plaintext storage. The plaintext case deliberately matches the submitted value. Run `./scripts/test-acceptance.sh --category unit`. All 44 cases passed after correcting an editing error that applied a hash prefix assertion to an opaque random token.
+
+### A timing comparison cannot establish identity
+
+Reviewing [login](../backend/app/modules/auth/router.py) revealed a separate authorization bug. Unlike change-password, login already substituted a dummy hash. Previously it used a fixed input and accepted a successful comparison for any active user.
+
+```python
+valid = await run_in_threadpool(verify, body.password, user.password_hash if user and user.password_hash else DUMMY)
+if not valid or not user or user.status != "active":
+    raise HTTPException(401, "Invalid email or password")
+```
+
+An active OAuth-only account could therefore reach [issue](../backend/app/modules/auth/service.py) on a dummy match. The new code computes a random dummy hash once at startup and checks the actual credential separately.
+
+```python
+DUMMY = hasher.hash(secrets.token_urlsafe(32))
+# Inside login, after locking the user row
+stored = user.password_hash if user else None
+valid = await run_in_threadpool(verify, body.password, stored or DUMMY)
+if not stored or not valid or not user or user.status != "active":
+    raise HTTPException(401, "Invalid email or password")
+```
+
+Both absent users and passwordless users still incur a real Argon2 comparison in a worker thread. This avoids a cheap early exit without claiming identical wall-clock timing. No provider callback or linking rule changed.
+
+In [test_oauth_only_rejects_password_login](../backend/tests/test_api_contracts.py), commit an active verified user and Google identity to PostgreSQL. Set only the dummy hash to a known match or mismatch. Send real ASGI login requests for missing and existing identities. Expect the same generic 401, no cookies, no refresh row, unchanged login time, NULL hash and intact identity. This test isolates password login from the external provider. Run `./scripts/test-acceptance.sh --category api`.
+
+## Experiment 13 — Test the session lifetime on the wire
+
+**Application contract bug.** In the first API run, 15 of 16 tests passed. [test_cookie_lifetime_and_scope](../backend/tests/test_api_contracts.py) failed on the missing `expires=` attribute. The original [issue](../backend/app/modules/auth/service.py) set relative lifetimes only. Max-Age already limited browser lifetime. The additional requirement for an absolute date came from the repository test.
+
+| Cookie | Before | After |
+|---|---|---|
+| Access | `max_age=settings().jwt_access_token_expire_minutes*60` | `max_age=access_seconds, expires=access_seconds` |
+| Refresh and CSRF | `max_age=settings().jwt_refresh_token_expire_days*86400` | `max_age=refresh_seconds, expires=refresh_seconds` |
+
+The cookie encoder converts the integer expiry offset to an HTTP date. One duration drives both attributes on each cookie. The regression parses the date and bounds it by the request start and finish plus the configured lifetime, allowing for second precision. Keep checking all three headers, host scope, SameSite, path and production security flags. The server still checks JWT expiry and persisted revocation independently.
+
+## Experiment 14 — Keep database I/O explicit during serialization
+
+**Application bug.** In the first security run, 40 of 42 cases passed. Both [test_institution_verification_and_privileged_role_scope and test_institution_verification_rejection](../backend/tests/test_tenancy.py) expected HTTP 200 from an authorized decision. Both raised `MissingGreenlet` in [serialize](../backend/app/modules/institutions/router.py). An exception here rolls back the enclosing transaction.
+
+Follow [decide](../backend/app/modules/administration/router.py) from the locked request to the institution lookup. Changing the status and then querying can trigger autoflush. The SQL expression `onupdate=func.now()` on [Entity.updated_at](../backend/app/db/mixins.py) leaves an expired attribute. Reading it in a synchronous dictionary comprehension attempts implicit database I/O. Disabling expiration on commit does not address this earlier flush.
+
+Previously, the function ended immediately after adding the audit entry.
+
+```python
+return serialize(row)
+```
+
+The new ending explicitly fetches the generated value inside the same transaction.
+
+```python
+await db.flush()
+await db.refresh(row, attribute_names=["updated_at"])
+return serialize(row)
+```
+
+Reproduce with `./scripts/test-acceptance.sh --category security`. Each direction now compares the returned status and timestamp with a fresh database session. Retain denial, duplicate review, scoped admin grant and rejection-without-membership checks. This distinguishes a correctly committed decision from a response that merely looks successful.
+
+## Experiment 15 — Diagnose test infrastructure separately
+
+**Browser fixture problems.** On the first real Chromium pass, E2E-03 and E2E-05 passed. E2E-02, 04 and 06 matched two alerts, including Next.js's route announcer. The masked screenshots and network traces under `.artifacts/failures` complement the strict-mode errors in `.artifacts/first-full/browser.log`. The API returned the expected 401 or 403. Scope `page.getByRole('alert')` to `page.getByRole('main').getByRole('alert')` and keep the exact error checks. E2E-01 never found the two options via `getByLabel('Institution',{exact:true})` on the wrapping label. Use `getByRole('combobox',{name:'Institution',exact:true})` and still require two options and a real approval. See [auth.spec.ts](../frontend/e2e/auth.spec.ts) and [sessions.spec.ts](../frontend/e2e/sessions.spec.ts).
+
+**Environment configuration.** In [check-hot-reload.py](../scripts/check-hot-reload.py), both source markers appeared but restoration exited with code 1. The frontend container exited with code 0 before becoming healthy. The override built the development target under the runtime tag, so restoring the service started the wrong default command. The initial browser regression was consequently unexecuted. Change the override from `{'build': {...}}` to `{'image': 'campus-acceptance-frontend-watch:local', 'build': {...}}`. Verify both markers, restoration and a second browser pass against the runtime.
+
+**Dependency configuration.** The initial image audit reported 12 entries, six distinct advisory IDs, for the base image's pip 25.0.1. In [backend/Dockerfile](../backend/Dockerfile), install `pip==26.3.1` before installing project dependencies. Compare both audit logs and verify the installed version. A registry cannot audit the unpublished local project itself. Its behavior is covered by the application tests.
+
+
+### Rerun evidence for Experiments 12–15
+
+On December 15 the isolated run passed 44 unit, 2 migration, 4 database, 16 API, 42 security and 9 concurrency tests. Both OAuth-only login variants and the cookie lifetime check passed in the API group. Approval and rejection passed in the security group. All six Chromium scenarios executed and passed, including the four that originally failed. See [the acceptance report](acceptance-report.md) for infrastructure, audits and the separate regression pass.
+
+## Phase 2A practice · Drafts and tenant boundaries
+
+Start with the [engineering walkthrough](phase-2-engineering-walkthrough.md). Each command uses the isolated project. Run them sequentially. The earlier experiments describe the Phase 1 run. The shared fixtures and schema example now reflect revision 0002.
+
+### Exercise 16 · Predict which layer rejects the write
+
+Read [test_invalid_event](../backend/tests/unit/test_event_policy.py) and [test_event_constraints](../backend/tests/test_event_constraints.py). Predict the outcome for an end equal to start, team mode missing one bound, two identical category IDs and a valid venue in the wrong school. Run `./scripts/test-acceptance.sh --category unit` and then `./scripts/test-acceptance.sh --category database`. Explain why a valid UUID can still yield 23503 and why comparing a NULL team bound with a number is insufficient. Look at the rejected helper's fresh transaction after each failing write.
+
+### Exercise 17 · Upgrade with a real prior record
+
+Run `./scripts/test-acceptance.sh --category migration`. Trace test_event_migration_preserves_phase_one from revision 0001 through 0002 and back. Locate the same UUIDs on both sides. Check the reexecuted seed's category names and the role-permission pairs. Predict which check would detect an organizer being granted approval. Verify that the final upgrade leaves metadata at head.
+
+### Exercise 18 · Compare ownership with authority
+
+Run `./scripts/test-acceptance.sh --category security` and then `./scripts/test-acceptance.sh --category api`. Follow test_creator_loses_access_on_revocation, test_non_owner_cannot_see_or_change_drafts and test_draft_crud_and_filters. Compare a revoked creator, another organizer, a foreign administrator and the host manager. Check the post-request audit and junction rows, including after rejected replacements. A draft configured for later public visibility must remain hidden.
+
+### Exercise 19 · Two writers, one version
+
+Run `./scripts/test-acceptance.sh --category concurrency`. In [test_concurrent_event_updates](../backend/tests/test_event_security.py), locate the barrier and the two HTTP clients. Trace the second request through managed_event and locked_draft. Explain why the persisted version must be 2, why either title can win and why exactly one update audit proves stronger evidence than a 409 alone.
+
+The full run passed 67 unit, 3 migration, 6 database, 20 API, 47 security and 10 concurrency cases. These are combined Phase 1 and 2A counts. See the [separate milestone totals](acceptance-report.md).

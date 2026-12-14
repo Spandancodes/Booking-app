@@ -1,3 +1,4 @@
+from datetime import datetime
 import pytest
 from sqlalchemy import select
 from app.db.session import Session
@@ -47,7 +48,13 @@ async def test_institution_verification_and_privileged_role_scope(client,tenants
     assert (await post(client,f'/admin/verification-requests/{request_id}/approve')).status_code==403
     await post(client,'/auth/logout')
     await login(client,'platform')
-    assert (await post(client,f'/admin/verification-requests/{request_id}/approve')).status_code==200
+    response = await post(client, f'/admin/verification-requests/{request_id}/approve')
+    assert response.status_code == 200
+    assert response.json()['status'] == 'approved'
+    async with Session() as db:
+        reviewed = await db.get(VerificationRequest, request_id)
+        assert reviewed.status == response.json()['status']
+        assert reviewed.updated_at == datetime.fromisoformat(response.json()['updated_at'].replace('Z', '+00:00'))
     assert (await post(client,f'/admin/verification-requests/{request_id}/approve')).status_code==409
     assert (await client.get('/api/v1/institutions/'+id)).status_code==200
     await post(client,'/auth/logout');await login(client,'student')
@@ -63,7 +70,13 @@ async def test_institution_verification_rejection(client,tenants):
     async with Session() as db:
         request=await db.scalar(select(VerificationRequest));request_id=request.id
     await post(client,'/auth/logout');await login(client,'platform')
-    assert (await post(client,f'/admin/verification-requests/{request_id}/reject')).status_code==200
+    response = await post(client, f'/admin/verification-requests/{request_id}/reject')
+    assert response.status_code == 200
+    assert response.json()['status'] == 'rejected'
+    async with Session() as db:
+        reviewed = await db.get(VerificationRequest, request_id)
+        assert reviewed.status == response.json()['status']
+        assert reviewed.updated_at == datetime.fromisoformat(response.json()['updated_at'].replace('Z', '+00:00'))
     async with Session() as db:
         assert (await db.get(Institution,id)).verification_status=='rejected'
         assert not await db.scalar(select(Membership).where(Membership.institution_id==id))

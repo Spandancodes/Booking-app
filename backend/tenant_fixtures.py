@@ -8,11 +8,7 @@ from tests_support import post
 async def build_tenants():
     async with Session.begin() as db:
         roles={name:await db.scalar(select(Role).where(Role.name==name)) for name in ['student','organizer','faculty','institution_admin','platform_admin','volunteer']}
-        permissions=(await db.scalars(select(Permission))).all()
-        db.add_all([*roles.values(),*permissions]);await db.flush()
-        for permission in permissions:
-            if not await db.get(RolePermission,(roles['institution_admin'].id,permission.id)):
-                db.add(RolePermission(role_id=roles['institution_admin'].id,permission_id=permission.id))
+        # Test the migrated authorization matrix without manufacturing grants.
         schools=[Institution(name='School '+str(i),slug='school-'+str(i),institution_type='school',verification_status='approved') for i in range(2)]
         users={name:User(first_name='Fictional',last_name=name,email=name+'@example.org',password_hash=hasher.hash('tenancy-password-123'),email_verified_at=now()) for name in ['admin','student','platform','organizer','other_admin','other_student']}
         db.add_all([*schools,*users.values()]);await db.flush()

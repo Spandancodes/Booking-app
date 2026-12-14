@@ -17,8 +17,15 @@ async def main(action,path):
     if config.app_env!='test': raise RuntimeError('Test environment required')
     require_test_database(config.database_url)
     async with engine.connect() as db:
-        if not (await db.scalar(text('SELECT current_database()'))).endswith('_test'):
+        actual = await db.scalar(text('SELECT current_database()'))
+        if actual != engine.url.database or not actual.endswith('_test'):
             raise RuntimeError('Unsafe actual database')
+        if action == 'services':
+            from alembic.config import Config
+            from alembic.script import ScriptDirectory
+            head = ScriptDirectory.from_config(Config('alembic.ini')).get_current_head()
+            assert head and await db.scalar(text('SELECT version_num FROM alembic_version')) == head
+            print('Connected to', actual, 'at Alembic head', head)
     file=Path(path)
     if action=='create':
         id=uuid.uuid4()

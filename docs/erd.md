@@ -20,3 +20,51 @@ erDiagram
  institutions ||--o| verification_requests : reviewed
  users ||--o{ audit_logs : acts
 ```
+
+## Phase 2A physical extension (revision 0002)
+
+```mermaid
+erDiagram
+ institutions ||--o{ venues : owns
+ institutions ||--o{ events : hosts
+ users ||--o{ events : creates
+ venues o|--o{ events : hosts
+ events o|--o{ events : contains
+ categories o|--o{ categories : groups
+ events ||--o{ event_categories : classified
+ categories ||--o{ event_categories : labels
+ events {
+   uuid id PK
+   uuid institution_id FK
+   uuid created_by FK
+   uuid parent_event_id FK
+   uuid venue_id FK
+   string slug
+   string status
+   int version
+ }
+ event_categories {
+   uuid event_id PK,FK
+   uuid category_id PK,FK
+ }
+```
+
+Membership and role joins determine live authority. A creator reference records provenance. Audit records use the existing polymorphic resource_id.
+
+## Planned extensions only (2B and 2C)
+
+```mermaid
+erDiagram
+ events ||--o{ event_approval_requests : revisions
+ users ||--o{ event_approval_requests : reviews
+ events ||--o{ event_organizers : assigns
+ institution_memberships ||--o{ event_organizers : represents
+ events ||--o{ event_schedules : sessions
+ venues o|--o{ event_schedules : location
+ events ||--o{ event_eligibility : rules
+ events ||--o{ event_allowed_institutions : permits
+ institutions ||--o{ event_allowed_institutions : eligible
+ events ||--o{ event_media : references
+ events ||--o{ event_invitations : offers
+ users ||--o{ event_invitations : receives
+```

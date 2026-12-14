@@ -1,6 +1,6 @@
 # Test cases and traceability
 
-Each pytest nodeid is a stable executable identifier and is included as case_id in JUnit. Parametrization expands variants at collection; the source catalog below is not a claim about executed case counts. Every function listed under backend is currently **authored, execution blocked** unless superseded by a later recorded report.
+Each pytest nodeid is a stable executable identifier and is included as case_id in JUnit. Parametrization expands variants at collection; the source catalog below is not a claim about executed case counts. See the [acceptance report](acceptance-report.md) for actual execution counts.
 
 ## Requested business IDs
 
@@ -46,12 +46,13 @@ Each pytest nodeid is a stable executable identifier and is included as case_id 
 | security | `test_invalid_access_signature` | [backend/tests/test_acceptance.py:209](../backend/tests/test_acceptance.py#L209) |
 | security | `test_google_state_rejected_before_external_exchange` | [backend/tests/test_acceptance.py:213](../backend/tests/test_acceptance.py#L213) |
 | concurrency | `test_revocation_serializes_with_concurrent_refresh` | [backend/tests/test_acceptance.py:227](../backend/tests/test_acceptance.py#L227) |
-| api | `test_registration_storage_and_redacted_response` | [backend/tests/test_api_contracts.py:11](../backend/tests/test_api_contracts.py#L11) |
-| api | `test_required_registration_fields_leave_database_unchanged` | [backend/tests/test_api_contracts.py:24](../backend/tests/test_api_contracts.py#L24) |
-| api | `test_rejected_csrf_does_not_mutate_profile` | [backend/tests/test_api_contracts.py:31](../backend/tests/test_api_contracts.py#L31) |
-| api | `test_cookie_lifetime_and_scope` | [backend/tests/test_api_contracts.py:43](../backend/tests/test_api_contracts.py#L43) |
-| api | `test_unknown_refresh_is_rejected_without_creation` | [backend/tests/test_api_contracts.py:55](../backend/tests/test_api_contracts.py#L55) |
-| api | `test_signed_malformed_session_claim_returns_401` | [backend/tests/test_api_contracts.py:62](../backend/tests/test_api_contracts.py#L62) |
+| api | `test_registration_storage_and_redacted_response` | [backend/tests/test_api_contracts.py:12](../backend/tests/test_api_contracts.py#L12) |
+| api | `test_required_registration_fields_leave_database_unchanged` | [backend/tests/test_api_contracts.py:25](../backend/tests/test_api_contracts.py#L25) |
+| api | `test_rejected_csrf_does_not_mutate_profile` | [backend/tests/test_api_contracts.py:32](../backend/tests/test_api_contracts.py#L32) |
+| api | `test_cookie_lifetime_and_scope` | [backend/tests/test_api_contracts.py:44](../backend/tests/test_api_contracts.py#L44) |
+| api | `test_unknown_refresh_is_rejected_without_creation` | [backend/tests/test_api_contracts.py:60](../backend/tests/test_api_contracts.py#L60) |
+| api | `test_signed_malformed_session_claim_returns_401` | [backend/tests/test_api_contracts.py:67](../backend/tests/test_api_contracts.py#L67) |
+| api | `test_oauth_only_rejects_password_login` | [backend/tests/test_api_contracts.py:76](../backend/tests/test_api_contracts.py#L76) |
 | database | `test_not_null_and_controlled_values` | [backend/tests/test_constraints.py:18](../backend/tests/test_constraints.py#L18) |
 | database | `test_email_unique_constraint` | [backend/tests/test_constraints.py:25](../backend/tests/test_constraints.py#L25) |
 | database | `test_foreign_key_and_composite_constraints` | [backend/tests/test_constraints.py:32](../backend/tests/test_constraints.py#L32) |
@@ -71,20 +72,21 @@ Each pytest nodeid is a stable executable identifier and is included as case_id 
 | concurrency | `test_concurrent_registration_invariants` | [backend/tests/test_races.py:13](../backend/tests/test_races.py#L13) |
 | security | `test_replay_does_not_revoke_unrelated_families` | [backend/tests/test_sessions.py:9](../backend/tests/test_sessions.py#L9) |
 | security | `test_selective_revocation_preserves_current_session` | [backend/tests/test_sessions.py:34](../backend/tests/test_sessions.py#L34) |
-| security | `test_cross_institution_mutations_and_membership_rejection` | [backend/tests/test_tenancy.py:12](../backend/tests/test_tenancy.py#L12) |
-| security | `test_revoked_admin_membership_loses_permission_immediately` | [backend/tests/test_tenancy.py:27](../backend/tests/test_tenancy.py#L27) |
-| security | `test_institution_verification_and_privileged_role_scope` | [backend/tests/test_tenancy.py:36](../backend/tests/test_tenancy.py#L36) |
-| security | `test_institution_verification_rejection` | [backend/tests/test_tenancy.py:59](../backend/tests/test_tenancy.py#L59) |
+| security | `test_cross_institution_mutations_and_membership_rejection` | [backend/tests/test_tenancy.py:13](../backend/tests/test_tenancy.py#L13) |
+| security | `test_revoked_admin_membership_loses_permission_immediately` | [backend/tests/test_tenancy.py:28](../backend/tests/test_tenancy.py#L28) |
+| security | `test_institution_verification_and_privileged_role_scope` | [backend/tests/test_tenancy.py:37](../backend/tests/test_tenancy.py#L37) |
+| security | `test_institution_verification_rejection` | [backend/tests/test_tenancy.py:66](../backend/tests/test_tenancy.py#L66) |
 | unit | `test_test_environment_rejects_development_database` | [backend/tests/unit/test_config.py:7](../backend/tests/unit/test_config.py#L7) |
 | unit | `test_invalid_configuration_does_not_display_credentials` | [backend/tests/unit/test_config.py:12](../backend/tests/unit/test_config.py#L12) |
 | unit | `test_database_guard_rejects_unsafe_targets` | [backend/tests/unit/test_config.py:22](../backend/tests/unit/test_config.py#L22) |
 | unit | `test_production_rejects_placeholder_secrets` | [backend/tests/unit/test_config.py:27](../backend/tests/unit/test_config.py#L27) |
 | unit | `test_password_salts_and_plaintext_exclusion` | [backend/tests/unit/test_crypto_policy.py:9](../backend/tests/unit/test_crypto_policy.py#L9) |
-| unit | `test_malformed_password_hash_fails_closed` | [backend/tests/unit/test_crypto_policy.py:22](../backend/tests/unit/test_crypto_policy.py#L22) |
-| unit | `test_password_length_boundaries` | [backend/tests/unit/test_crypto_policy.py:28](../backend/tests/unit/test_crypto_policy.py#L28) |
-| unit | `test_password_equivalence_partitions` | [backend/tests/unit/test_crypto_policy.py:39](../backend/tests/unit/test_crypto_policy.py#L39) |
-| unit | `test_graduation_year_boundaries` | [backend/tests/unit/test_crypto_policy.py:45](../backend/tests/unit/test_crypto_policy.py#L45) |
-| unit | `test_random_tokens_have_stable_nonplaintext_digests` | [backend/tests/unit/test_crypto_policy.py:55](../backend/tests/unit/test_crypto_policy.py#L55) |
+| unit | `test_wrong_password_with_valid_hash` | [backend/tests/unit/test_crypto_policy.py:22](../backend/tests/unit/test_crypto_policy.py#L22) |
+| unit | `test_malformed_password_hash_fails_closed` | [backend/tests/unit/test_crypto_policy.py:30](../backend/tests/unit/test_crypto_policy.py#L30) |
+| unit | `test_password_length_boundaries` | [backend/tests/unit/test_crypto_policy.py:36](../backend/tests/unit/test_crypto_policy.py#L36) |
+| unit | `test_password_equivalence_partitions` | [backend/tests/unit/test_crypto_policy.py:47](../backend/tests/unit/test_crypto_policy.py#L47) |
+| unit | `test_graduation_year_boundaries` | [backend/tests/unit/test_crypto_policy.py:53](../backend/tests/unit/test_crypto_policy.py#L53) |
+| unit | `test_random_tokens_have_stable_nonplaintext_digests` | [backend/tests/unit/test_crypto_policy.py:63](../backend/tests/unit/test_crypto_policy.py#L63) |
 | unit | `test_generated_access_token_claims` | [backend/tests/unit/test_jwt.py:34](../backend/tests/unit/test_jwt.py#L34) |
 | unit | `test_expired_token_rejected` | [backend/tests/unit/test_jwt.py:44](../backend/tests/unit/test_jwt.py#L44) |
 | unit | `test_invalid_signature_rejected` | [backend/tests/unit/test_jwt.py:50](../backend/tests/unit/test_jwt.py#L50) |
@@ -98,3 +100,14 @@ Each pytest nodeid is a stable executable identifier and is included as case_id 
 Existing integration, verification/reset, expiry, CSRF, login rate limit, suspended-user, Google-disabled/state and tenancy cases remain. Existing six frontend tests remain. Original basic password/digest assertions were consolidated into dedicated salt/boundary/digest unit cases; public role-field rejection remains as a parametrized unit case. The earlier two-request registration race was replaced with the stronger synchronized two/many/distinct-email test. Reusable tenant setup now consumes the real migration catalog rather than recreating/deleting it.
 
 Mocks in component tests replace only API/router boundaries; Zod, React Hook Form, React Query and the rendered DOM remain real. The API client tests mock fetch and Web Locks to verify client orchestration; they do not prove PostgreSQL locks. The temporary regression experiment removes only client single-flight coordination in a separate copy and must make its designated test fail.
+
+## Phase 2A additions
+
+| Cases | Source | Layer |
+|---:|---|---|
+| 23 | [Policy, configuration, timezone and coordinate cases](../backend/tests/unit/test_event_policy.py) | Unit |
+| 1 | [Populated upgrade and downgrade](../backend/tests/test_migrations.py) | Migration |
+| 2 | [Direct SQL constraints and hierarchy](../backend/tests/test_event_constraints.py) | Database |
+| 4 | [Management and taxonomy](../backend/tests/test_event_api.py) | API |
+| 5 | [Denied operations, ownership and revocation](../backend/tests/test_event_security.py) | Security |
+| 1 | [Simultaneous draft edits](../backend/tests/test_event_security.py) | Concurrency |

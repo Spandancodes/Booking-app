@@ -1,5 +1,6 @@
 FROM python:3.12-slim AS base
 WORKDIR /app
+RUN python -m pip install --no-cache-dir --upgrade pip==26.3.1
 COPY pyproject.toml .
 RUN pip install --no-cache-dir .
 COPY . .

@@ -1,3 +1,4 @@
+from email.utils import parsedate_to_datetime
 import pytest
 import jwt
 from datetime import timedelta
@@ -42,6 +43,7 @@ async def test_rejected_csrf_does_not_mutate_profile(client):
 
 async def test_cookie_lifetime_and_scope(client):
     await register_login(client)
+    started = now()
     response=await post(client,'/auth/login',{'email':'student@example.org','password':'acceptance-password-123'})
     cookies=response.headers.get_list('set-cookie')
     assert len(cookies)==3
@@ -50,6 +52,9 @@ async def test_cookie_lifetime_and_scope(client):
         assert 'expires=' in cookie.lower()
         expected=settings().jwt_access_token_expire_minutes*60 if cookie.startswith('access_token=') else settings().jwt_refresh_token_expire_days*86400
         assert f'Max-Age={expected}' in cookie
+        expires = parsedate_to_datetime(cookie.split('expires=', 1)[1].split(';', 1)[0])
+        lifetime = timedelta(seconds=expected)
+        assert started.replace(microsecond=0) + lifetime <= expires <= now() + lifetime
 
 @pytest.mark.parametrize('token',['x','random-but-not-issued-'*3])
 async def test_unknown_refresh_is_rejected_without_creation(client,token):
@@ -65,3 +70,34 @@ async def test_signed_malformed_session_claim_returns_401(client):
     claims['sid']=[]
     client.cookies.set('access_token',jwt.encode(claims,settings().jwt_secret,algorithm='HS256'),domain='test.local',path='/')
     assert (await client.get('/api/v1/users/me')).status_code==401
+
+
+@pytest.mark.parametrize("matches_dummy", [False, True], ids=["wrong", "dummy-match"])
+async def test_oauth_only_rejects_password_login(client, monkeypatch, matches_dummy):
+    from app.core.security import hasher
+    from app.db.models import AuthIdentity
+    from app.modules.auth import router
+
+    # Make even an exact match against the timing hash reproducible.
+    candidate = "fictional-test-value-42"
+    monkeypatch.setattr(router, "DUMMY", hasher.hash(candidate if matches_dummy else "different"))
+    email = "oauth-only@example.org"
+    async with Session.begin() as db:
+        user = User(email=email, first_name="Test", last_name="Student",
+                    password_hash=None, email_verified_at=now(), status="active")
+        db.add(user)
+        await db.flush()
+        uid = user.id
+        db.add(AuthIdentity(user_id=uid, provider="google", subject="test-subject"))
+
+    unknown = await post(client, "/auth/login", dict(email="absent@example.org", password=candidate))
+    result = await post(client, "/auth/login", dict(email=email, password=candidate))
+    assert result.status_code == unknown.status_code == 401
+    assert result.json() == unknown.json()
+    assert "Invalid email or password" in result.text
+    assert "set-cookie" not in result.headers
+    async with Session() as db:
+        persisted = await db.get(User, uid)
+        assert persisted.password_hash is None and persisted.last_login_at is None
+        assert not await db.scalar(select(RefreshToken))
+        assert (await db.scalar(select(AuthIdentity))).user_id == uid
