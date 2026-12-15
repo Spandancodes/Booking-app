@@ -26,6 +26,23 @@ async def main(action,path):
             head = ScriptDirectory.from_config(Config('alembic.ini')).get_current_head()
             assert head and await db.scalar(text('SELECT version_num FROM alembic_version')) == head
             print('Connected to', actual, 'at Alembic head', head)
+    if action in ('create','assert'):
+        from app.db.models import Media
+        from app.modules.events.media import store
+        from sqlalchemy import select
+        from hashlib import sha256
+        async with Session() as db:
+            uploads=list(await db.scalars(select(Media)))
+            assert {'poster','brochure'} <= {m.media_type for m in uploads}
+            for item in uploads:
+                data=store.read(item.storage_key,item.checksum)
+                assert len(data)==item.size_bytes
+                assert sha256(data).hexdigest()==item.checksum
+                # Also exercise the same-origin proxy with a real published object.
+                url=f'http://frontend:3000/api/v1/public/events/{item.event_id}/media/{item.id}'
+                with urlopen(url,timeout=10) as response:
+                    assert response.status==200 and response.read()==data
+            print('Verified uploaded files on disk and over HTTP:',len(uploads))
     file=Path(path)
     if action=='create':
         id=uuid.uuid4()

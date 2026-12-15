@@ -82,3 +82,55 @@ Example creation payload for an authorized organizer
 Creation returns 201. Update returns 200 and increments the event version. Delete returns 204. A PUT must send the complete intended configuration plus version. Omitting optional values resets them except slug, which remains stable. Unknown fields including status, creator, host and parent IDs are rejected. Use an explicit unique slug on generated-slug collisions. See [schemas.py](../backend/app/modules/events/schemas.py) and runtime OpenAPI for exact field contracts.
 
 Expect 401 for absent sessions, 403 for denied operations, 404 for inaccessible event IDs, 409 for stale edits, locked lifecycle states or database conflicts, and 422 for invalid configuration. Refresh on version conflict before reapplying edits. No public event, approval, upload, invitation or participation endpoint exists in 2A.
+
+## Phase 2B lifecycle and discovery
+
+Keep the protected 2A event routes. Each POST below uses the existing session and CSRF protections and returns an updated management event. Send the positive integer version currently displayed in the editor or review. A successful transition increments it. Unknown properties are forbidden.
+
+| POST relative to /api/v1/events/{id} | From → to | Permission and body beyond version |
+|---|---|---|
+| /submit | draft → pending_approval | events.edit |
+| /approve | pending_approval → approved | Independent events.approve reviewer, optional remarks |
+| /reject | pending_approval → rejected | Independent events.approve reviewer, rejection_reason required, remarks optional |
+| /revise | rejected, approved or published → draft | events.edit, withdraws publication |
+| /publish | approved → published | events.publish plus matching reviewed version and content |
+| /cancel | approved or published → cancelled | events.cancel and cancellation_reason |
+| /complete | published → completed | institution.manage after end |
+
+A decision body can be `{"version":2,"rejection_reason":"Confirm room capacity"}` for a rejection. Reasons and remarks allow up to 2,000 characters. Submit and publish require descriptions, a category, a future start and a physical venue for physical or hybrid events. Reviewers cannot review their own submissions or creations. A stale write or invalid transition returns 409. Refresh and inspect the new state before another action. Missing required information returns 422. A caller outside management scope gets 404 for a specific private resource. A denied command in scope gets 403. PATCH cannot change state.
+
+| GET relative to /api/v1 | Response |
+|---|---|
+| /users/me/organized-events | Creator-scoped alias of /events/mine with existing filters |
+| /users/me/event-hosts | Approved creator hosts, or reviewer hosts with review=true |
+| /institutions/{id}/event-approvals | Authorized pending queue, oldest submissions first |
+| /events/{id}/workspace | Managed event, institution name, category labels, private venue details and permitted actions |
+| /events/{id}/approval-history | Most recent attempts first with versions, status, timing and feedback |
+| /public/events | Public projection with category_id, institution_id, starts_from, starts_before, offset and limit |
+| /public/events/{key} | Same public projection for a single canonical key |
+
+Public keys combine the host-local slug, a hyphen and the event UUID. This disambiguates coincident slugs without revealing host membership. Public routes reject undeclared list filters and do not accept a visibility or status override. Only the venue name is disclosed. They omit creator IDs, private addresses, decision text and audit data. Cancellation removes the listing and detail. The [visibility policy](architecture-decisions.md) documents production and child-event restrictions.
+
+## Phase 2C HTTP contract
+
+All paths use the existing /api/v1 prefix. Below, E denotes /events/{event_id}. Management routes require a verified account, host scope and the relevant capability. Cookie mutations retain CSRF protection. GET lists accept the usual offset and limit unless noted. Creates return 201, other successful operations return 200 including deletes. A scoped miss returns 404, denied grants 403, invalid content 422 and version or booking conflicts 409. Inspect the current configuration after a conflict before resubmitting. PATCH session bodies contain all session fields.
+
+| Operation | Path | Details |
+|---|---|---|
+| GET | E/configuration, /users/me/assigned-events | Current event version, status, dates, permitted sections and scoped room names, or a paged list of delegated events |
+| GET, POST | E/sub-events | Authorized direct children. EventInput creates an independent draft. Parent identity comes from the path only. |
+| GET, POST | E/schedules | Session list or Slot with version. Use ISO timestamps with offsets. |
+| PATCH, DELETE | E/schedules/{item} | Full replacement including version, or version query on delete |
+| GET | E/candidates?q=… | Assignment administrators only. At least two characters. Up to 25 active member names and membership IDs. |
+| GET, POST | E/organizers | Assignment history or membership_id and organizer_role |
+| PATCH, DELETE | E/organizers/{item} | Change organizer_role or revoke |
+| GET, PUT | E/eligibility, E/allowed-institutions | Read combined policy or replace one part with version. Criteria arrays are levels, grades, departments, courses, years. Flags are active and verified. Institution body uses restricted and institutions. |
+| GET | E/eligibility/me | Visibility-checked signed-in evaluation returns only outcome and reasons |
+| GET, POST | E/media | Metadata or multipart file part named file. Query parameters kind, version and optional replace UUID. |
+| GET, PATCH, DELETE | E/media/{item} | Managed bytes, body with version and display_order, or version query on delete |
+| GET, POST | E/invitations | Private metadata or verified recipient email and optional hours from 1 to 168, default 48 |
+| POST | E/invitations/{item}/revoke, /invitations/accept | Revoke without body or submit token in authenticated JSON. Successful acceptance returns event_id. |
+| GET | E/audience, E/audience/media/{item} | Authenticated program and bytes after all ancestor checks |
+| GET | /public/events/{event_id}/program, /public/events/{event_id}/media/{item} | Public program and private-store downloads. Program embeds at most 100 visible direct children and no meeting links. |
+
+The existing slug-plus-UUID detail API and discovery listing now include eligible visible descendants. Visibility authorizes reading. Participation checks never create a registration. A child cannot expand an ancestor's audience. Private visibility excludes all audience routes. Institution-only requires an active host membership. Invitation-only requires a current accepted invitation bound to the signed-in identity at each such level. Production audience access, invitations and uploads stay closed.

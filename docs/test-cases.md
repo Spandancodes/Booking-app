@@ -111,3 +111,33 @@ Mocks in component tests replace only API/router boundaries; Zod, React Hook For
 | 4 | [Management and taxonomy](../backend/tests/test_event_api.py) | API |
 | 5 | [Denied operations, ownership and revocation](../backend/tests/test_event_security.py) | Security |
 | 1 | [Simultaneous draft edits](../backend/tests/test_event_security.py) | Concurrency |
+
+## Phase 2B additions
+
+| Cases | Source | Layer |
+|---:|---|---|
+| 10 | [Completeness, review fingerprint and command matrix](../backend/tests/unit/test_lifecycle_policy.py) | Unit |
+| 1 | [Retain draft and category on 0002 upgrade](../backend/tests/test_migrations.py) | Migration |
+| 3 | [Completion, hidden children and incomplete drafts](../backend/tests/test_lifecycle_api.py) | API |
+| 11 | [Review, publication, authority, rollback, production gate and private audiences](../backend/tests/test_lifecycle.py) | Security |
+| 7 | [Contending lifecycle operations](../backend/tests/test_lifecycle.py) | Concurrency |
+| 8 | [Editor, review, cache and public validation](../frontend/src/features/events/events.test.tsx) | Vitest |
+| 6 | [Creation, publication, discovery, rejection, tenant denial and cancellation](../frontend/e2e/events.spec.ts) | Chromium |
+
+The existing account-switch test also verifies event workspace and review queue removal. It is counted once in the original baseline.
+
+## Phase 2C traceability
+
+| Risk | Executable cases |
+|---|---|
+| Losing historical actors or decisions on upgrade | [test_configuration_migration_retains_review](../backend/tests/test_migrations.py) compares UUIDs and digest, verifies table counts and publishes the retained approval |
+| Double booking, duplicate assignments, broken references or invitation chronology | [PostgreSQL constraints](../backend/tests/test_configuration_constraints.py) check SQLSTATE 23503, 23505, 23514 and 23P01 |
+| Time boundaries, eligibility and scoped rights | [Unit policy cases](../backend/tests/unit/test_participation.py) use leap-day dates, incompatible enrollments, canonical hashes and offset-aware times |
+| File validation and filesystem failures | [Content cases](../backend/tests/unit/test_files.py) and [storage cases](../backend/tests/test_storage.py) check parsing, replacement, order, retrieval, compensation and orphan detection |
+| Exposure of sensitive data | [API cases](../backend/tests/test_configuration_api.py) verify meeting-link exclusion, membership projection and release of reservations |
+| Ancestor, delegated or nested-resource bypass | [Configuration cases](../backend/tests/test_configuration.py) exercise hidden ancestors, mismatched IDs, specialist revocation and independent writes |
+| Replay or stale publication | [Invitation and review cases](../backend/tests/test_access_rules.py) exercise expiry, revocation before and after use, wrong recipient, stale digest and concurrency |
+| Browser form state | [Configuration components](../frontend/src/features/events/configure.test.tsx) cover intervals, child payload, conditional controls, pending writes, conflicts, file feedback, replacement and invalid email |
+| Cross-service contracts | [Browser cases](../frontend/e2e/events.spec.ts) cover CONFIG-01 festival children, 02 adjacent allocation, 03 assignment scope, 04 eligibility, 05 approved media, 06 invitation and 07 renewed approval |
+
+See [the laboratory](testing-lab.md#phase-2c-practice) for exact commands, expected invariants and debugging steps.

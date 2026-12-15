@@ -8,6 +8,8 @@ vi.mock('next/navigation',()=>({useRouter:()=>({push})}));
 vi.mock('@/services/api',()=>({api:vi.fn(async()=>({message:'Signed in'}))}));
 it('clears previous-user private data before navigating after login',async()=>{
  const client=new QueryClient();
+ client.setQueryData(['events','/events/private/workspace'],{title:'Previous draft'});
+ client.setQueryData(['events','all','/institutions/private/event-approvals'],[{id:'previous'}]);
  client.setQueryData(['memberships'],[{institution_id:'previous-user-institution'}]);
  client.setQueryData(['me'],{email:'previous@example.org'});
  render(<QueryClientProvider client={client}><AuthForm mode="login"/></QueryClientProvider>);
@@ -17,4 +19,5 @@ it('clears previous-user private data before navigating after login',async()=>{
  await waitFor(()=>expect(push).toHaveBeenCalledWith('/onboarding'));
  expect(client.getQueryData(['memberships'])).toBeUndefined();
  expect(client.getQueryData(['me'])).toBeUndefined();
+ expect(client.getQueriesData({queryKey:['events']})).toEqual([]);
 });

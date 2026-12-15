@@ -1,0 +1,459 @@
+import "./diagnostics";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { login, emailToken } from "./helpers";
+
+// Retain sessions in memory only. Every scenario creates fresh contexts and
+// event data, while a single login per role respects the real sign-in limit.
+const roles = ["producer", "reviewer", "visitor", "partner"] as const;
+type Role = (typeof roles)[number];
+const sessions = new Map<
+  Role,
+  Awaited<ReturnType<BrowserContext["storageState"]>>
+>();
+test.beforeAll(async ({ browser }) => {
+  for (const role of roles) {
+    const context = await browser.newContext({ baseURL: process.env.E2E_URL });
+    try {
+      await login(
+        await context.newPage(),
+        role + "@example.org",
+        "acceptance-" + role + "-123",
+      );
+      sessions.set(role, await context.storageState());
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+const contexts: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(contexts.splice(0).map((c) => c.close()));
+});
+async function actor(page: Page, role: Role) {
+  const context = await page
+    .context()
+    .browser()!
+    .newContext({
+      baseURL: process.env.E2E_URL,
+      storageState: sessions.get(role),
+    });
+  contexts.push(context);
+  return context.newPage();
+}
+function button(page: Page, name: string) {
+  return page.getByRole("button", { name, exact: true });
+}
+async function state(page: Page, status: string) {
+  await expect(page.locator(".event-state")).toContainText(
+    status + " · Version",
+  );
+}
+async function create(page: Page, visibility = "public", multi = false) {
+  await page.context().addCookies(sessions.get("producer")!.cookies);
+  const title = "Debate " + randomUUID().slice(0, 12);
+  await page.goto("/organizer");
+  await page.getByRole("link", { name: "Create event" }).click();
+  await page
+    .getByRole("combobox", { name: "Hosting institution" })
+    .selectOption({ label: "Acceptance College" });
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByLabel("Short description").fill("Campus speakers");
+  await page.getByLabel("Full description").fill("A day of debate.");
+  await page.getByLabel("Debates", { exact: true }).check();
+  const year = new Date().getFullYear() + 1;
+  await page.getByLabel("Start time").fill(year + "-06-04T10:00");
+  await page
+    .getByLabel("End time")
+    .fill(year + (multi ? "-06-06T11:00" : "-06-04T11:00"));
+  await button(page, "Next").click();
+  await page
+    .getByRole("combobox", { name: "Venue", exact: true })
+    .selectOption({ label: "Assembly Hall · 300 seats" });
+  await page
+    .getByRole("combobox", { name: "Visibility" })
+    .selectOption(visibility);
+  await button(page, "Save draft").click();
+  await state(page, "draft");
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  return title;
+}
+async function submit(page: Page) {
+  await button(page, "Submit for approval").click();
+  await state(page, "pending approval");
+}
+async function review(page: Page, title: string) {
+  const admin = await actor(page, "reviewer");
+  await admin.goto("/institution/events/approvals");
+  await admin.getByRole("link", { name: title, exact: true }).click();
+  await expect(admin.getByText("A day of debate.")).toBeVisible();
+  return admin;
+}
+async function publish(page: Page) {
+  const title = await create(page);
+  await submit(page);
+  const admin = await review(page, title);
+  await admin.getByLabel("Review remarks").fill("Internal review record");
+  await button(admin, "Approve event").click();
+  await state(admin, "approved");
+  await button(page, "Refresh status").click();
+  await button(page, "Publish event").click();
+  await state(page, "published");
+  return title;
+}
+async function edit(page: Page, title: string) {
+  await page.getByRole("link", { name: "Edit draft" }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await button(page, "Next").click();
+  await button(page, "Save draft").click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+}
+test("EVENT-01 organizer creates and edits a persisted draft", async ({
+  page,
+}) => {
+  const title = await create(page);
+  await edit(page, title + " revised");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: title + " revised" }),
+  ).toBeVisible();
+  await expect(page.getByText("Debates", { exact: true })).toBeVisible();
+  await expect(page.locator(".event-state")).toContainText("Version 2");
+});
+test("EVENT-02 independent review and organizer publication", async ({
+  page,
+}) => {
+  const title = await publish(page);
+  await page.goto("/organizer/events");
+  await expect(
+    page.getByRole("article").filter({ hasText: title }),
+  ).toContainText("published");
+});
+test("EVENT-03 student browses by category and opens a public event", async ({
+  page,
+}) => {
+  const title = await publish(page);
+  const student = await actor(page, "visitor");
+  await student.goto("/events");
+  await student
+    .getByRole("combobox", { name: "Browse by category" })
+    .selectOption({ label: "Debates" });
+  await student.getByRole("link", { name: title, exact: true }).click();
+  await expect(student.getByText("A day of debate.")).toBeVisible();
+  await expect(student.locator("main")).not.toContainText(
+    "Internal review record",
+  );
+  await expect(student.locator("main")).toContainText("Acceptance College");
+});
+test("EVENT-04 rejection, correction and resubmission", async ({ page }) => {
+  const title = await create(page);
+  await submit(page);
+  const admin = await review(page, title);
+  await admin.getByLabel("Rejection reason").fill("Clarify the title");
+  await button(admin, "Reject event").click();
+  await state(admin, "rejected");
+  await page.reload();
+  await expect(page.getByText("Clarify the title")).toBeVisible();
+  await button(page, "Return to draft").click();
+  await edit(page, title + " finals");
+  await submit(page);
+  await expect(page.getByText("Version 6 · pending")).toBeVisible();
+  await expect(page.getByText("Version 2 · rejected")).toBeVisible();
+});
+test("EVENT-05 foreign administrator cannot inspect, edit or approve a private event", async ({
+  page,
+}) => {
+  const title = await create(page, "private");
+  await submit(page);
+  const id = page.url().split("/").at(-2);
+  const other = await actor(page, "partner");
+  await other.goto("/institution/events/approvals");
+  await expect(other.getByText("No pending submissions.")).toBeVisible();
+  for (const path of [
+    "/institution/events/" + id + "/review",
+    "/organizer/events/" + id + "/edit",
+  ]) {
+    await other.goto(path);
+    await expect(other.locator("main").getByRole("alert")).toContainText(
+      "unavailable",
+    );
+    await expect(other.locator("main")).not.toContainText(title);
+  }
+  const admin = await review(page, title);
+  await button(admin, "Approve event").click();
+  await state(admin, "approved");
+  await page.reload();
+  await button(page, "Publish event").click();
+  await state(page, "published");
+  await other.goto(
+    "/events/" + title.toLowerCase().replace(" ", "-") + "-" + id,
+  );
+  await expect(other.locator("main").getByRole("alert")).toContainText(
+    "unavailable",
+  );
+  await expect(other.locator("main")).not.toContainText(title);
+});
+test("EVENT-06 cancellation removes the public detail and listing", async ({
+  page,
+}) => {
+  const title = await publish(page);
+  const student = await actor(page, "visitor");
+  await student.goto("/events");
+  await student.getByRole("link", { name: title, exact: true }).click();
+  await expect(student.getByText("A day of debate.")).toBeVisible();
+  await page.getByLabel("Cancellation reason").fill("Campus closure");
+  await button(page, "Cancel event").click();
+  await state(page, "cancelled");
+  await student.reload();
+  await expect(student.locator("main").getByRole("alert")).toContainText(
+    "unavailable",
+  );
+  // Assert absence only after the real listing response has rendered.
+  const refreshed = student.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/v1/public/events" &&
+      r.status() === 200,
+  );
+  await student.goto("/events");
+  await refreshed;
+  await expect(
+    student
+      .locator("main article")
+      .first()
+      .or(student.getByText("No published events here yet.")),
+  ).toBeVisible();
+  await expect(
+    student.getByRole("link", { name: title, exact: true }),
+  ).toHaveCount(0);
+});
+
+async function configure(page: Page) {
+  await page.getByRole("link", { name: "Event configuration" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Configuration/ }),
+  ).toBeVisible();
+}
+async function back(page: Page) {
+  await page.getByRole("link", { name: "Back to preview" }).click();
+}
+async function release(page: Page, title: string) {
+  await submit(page);
+  const admin = await review(page, title);
+  await button(admin, "Approve event").click();
+  await state(admin, "approved");
+  await button(page, "Refresh status").click();
+  await button(page, "Publish event").click();
+  await state(page, "published");
+}
+async function openPublic(page: Page, title: string) {
+  const student = await actor(page, "visitor");
+  await student.goto(
+    "/events/" +
+      title.toLowerCase().replace(" ", "-") +
+      "-" +
+      page.url().split("/").at(-2),
+  );
+  await expect(
+    student.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+  return student;
+}
+
+test("CONFIG-01 multiple festival children", async ({ page }) => {
+  const title = await create(page);
+  await configure(page);
+  for (const suffix of [" morning", " evening"]) {
+    await page.getByLabel("Sub-event title").fill(title + suffix);
+    await button(page, "Create sub-event").click();
+    await expect(
+      page.getByRole("link", { name: title + suffix }),
+    ).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Configure child" })).toHaveCount(
+    2,
+  );
+});
+
+test("CONFIG-02 multi-day venue conflict and adjacent sessions", async ({
+  page,
+}) => {
+  await create(page, "public", true);
+  await configure(page);
+  const day = new Date().getFullYear() + 1 + "-06-05T10:00";
+  async function session(name: string) {
+    await page.getByLabel("Session title").last().fill(name);
+    await page.getByLabel("Session format").last().selectOption("physical");
+    await page
+      .getByLabel("Session venue")
+      .last()
+      .selectOption({ label: "Assembly Hall" });
+    await page.getByLabel("Reserve exclusively").last().check();
+  }
+  await session("Start");
+  await page.getByLabel("Session end").last().fill(day);
+  await button(page, "Add session").click();
+  await expect(page.getByText("Start · active")).toBeVisible();
+  await session("Final");
+  await button(page, "Add session").click();
+  await expect(page.locator("main").getByRole("alert")).toContainText(
+    "Conflict",
+  );
+  await expect(page.getByLabel("Session title").last()).toHaveValue("Final");
+  await page.getByLabel("Session start").last().fill(day);
+  await button(page, "Add session").click();
+  await expect(page.getByText("Final · active")).toBeVisible();
+  // Release both draft holds for the repeat run.
+  for (const name of ["Start", "Final"]) {
+    const row = page
+      .locator("article")
+      .filter({ hasText: name + " · active" })
+      .last();
+    await row.locator("summary").click();
+    await row.getByRole("button", { name: "Remove session" }).click();
+    await expect(page.getByText(name + " · active")).toHaveCount(0);
+  }
+});
+test("CONFIG-03 restricted schedule assignment", async ({ page }) => {
+  await create(page);
+  const unrelated = page.url().replace("/preview", "/configure");
+  const title = await create(page);
+  const admin = await actor(page, "reviewer");
+  await admin.goto("/organizer/events");
+  await admin.getByText("Other institution events you manage").click();
+  await admin.getByRole("link", { name: title, exact: true }).click();
+  await configure(admin);
+  await admin.getByLabel("Search active members").fill("Visitor");
+  await admin
+    .getByRole("combobox", { name: "Member", exact: true })
+    .selectOption({ label: "Fictional Visitor" });
+  await admin
+    .getByRole("combobox", { name: "Responsibility", exact: true })
+    .selectOption("schedule");
+  await button(admin, "Assign organizer").click();
+  await expect(button(admin, "Revoke assignment")).toBeVisible();
+  const student = await actor(page, "visitor");
+  await student.goto("/organizer");
+  await student.getByRole("link", { name: title + " · schedule" }).click();
+  await expect(button(student, "Add session")).toBeVisible();
+  await expect(button(student, "Upload file")).toHaveCount(0);
+  await student.goto(unrelated);
+  await expect(student.locator("main").getByRole("alert")).toContainText(
+    "unavailable",
+  );
+});
+
+test("CONFIG-04 student eligibility", async ({ page }) => {
+  const title = await create(page);
+  await configure(page);
+  await page.getByLabel("Education levels").fill("school");
+  await button(page, "Save eligibility").click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await back(page);
+  await release(page, title);
+  const student = await openPublic(page, title);
+  await button(student, "Check my eligibility").click();
+  await expect(student.getByText("ineligible · levels")).toBeVisible();
+});
+
+function brochure() {
+  let doc = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  for (const obj of [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+  ]) {
+    offsets.push(doc.length);
+    doc += offsets.length + " 0 obj\n" + obj + "\nendobj\n";
+  }
+  const start = doc.length;
+  doc +=
+    "xref\n0 4\n0000000000 65535 f \n" +
+    offsets.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  return Buffer.from(
+    doc +
+      "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n" +
+      start +
+      "\n%%EOF\n",
+  );
+}
+test("CONFIG-05 approved poster and brochure", async ({ page }) => {
+  const title = await create(page);
+  await configure(page);
+  const image = await page.locator("h1").screenshot();
+  await page.getByLabel("Choose file").setInputFiles({
+    name: "poster.png",
+    mimeType: "image/png",
+    buffer: image,
+  });
+  await button(page, "Upload file").click();
+  await expect(page.getByAltText("Event poster")).toBeVisible();
+  await page.getByLabel("Media type").selectOption("brochure");
+  await page.getByLabel("Choose file").setInputFiles({
+    name: "program.pdf",
+    mimeType: "application/pdf",
+    buffer: brochure(),
+  });
+  await button(page, "Upload file").click();
+  await expect(page.getByText("Download brochure")).toBeVisible();
+  await back(page);
+  await release(page, title);
+  const student = await openPublic(page, title);
+  await expect(student.getByAltText("Event poster")).toBeVisible();
+  const file = await student
+    .getByText("Download brochure")
+    .getAttribute("href");
+  const response = await student.request.get(file!);
+  expect(response.status()).toBe(200);
+  expect((await response.body()).equals(brochure())).toBe(true);
+});
+
+test("CONFIG-06 invitation acceptance requires the recipient", async ({
+  page,
+  request,
+}) => {
+  const title = await create(page, "invitation_only");
+  await release(page, title);
+  await configure(page);
+  await page.getByLabel("Recipient email").fill("visitor@example.org");
+  await button(page, "Send invitation").click();
+  await expect(page.getByText(/ · pending · /)).toBeVisible();
+  const token = await emailToken(request, "visitor@example.org", "invitation");
+  for (const role of ["partner", "visitor"] as const) {
+    const guest = await actor(page, role);
+    try {
+      await guest.goto("/invitation#token=" + token);
+    } catch {
+      throw new Error("Could not open invitation");
+    }
+    await expect.poll(() => new URL(guest.url()).hash.length).toBe(0);
+    await button(guest, "Accept invitation").click();
+    if (role === "partner")
+      await expect(guest.locator("main").getByRole("alert")).toContainText(
+        "unavailable",
+      );
+    else
+      await expect(guest.getByRole("heading", { name: title })).toBeVisible();
+  }
+});
+test("CONFIG-07 material change requires fresh review", async ({ page }) => {
+  const title = await publish(page);
+  const student = await openPublic(page, title);
+  await button(page, "Return to draft").click();
+  await state(page, "draft");
+  await configure(page);
+  await page.getByLabel("Session title").fill("New panel");
+  await button(page, "Add session").click();
+  await expect(page.getByText("New panel · active")).toBeVisible();
+  await student.reload();
+  await expect(student.locator("main").getByRole("alert")).toContainText(
+    "unavailable",
+  );
+  await back(page);
+  await expect(button(page, "Publish event")).toHaveCount(0);
+  await release(page, title);
+  await student.reload();
+  await expect(student.getByText("New panel", { exact: true })).toBeVisible();
+});

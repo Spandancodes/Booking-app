@@ -16,11 +16,39 @@ from app.db.models import (
 from .schemas import PublicEvent
 
 
-async def discovery(db, filters, key=None):
+def visible_ids():
+    # Start from visible roots. No descendant can enter through a hidden ancestor.
+    published = (
+        select(Event.id, Event.parent_event_id)
+        .join(ApprovalRequest)
+        .join(Institution, Institution.id == Event.institution_id)
+        .where(
+            Event.visibility == "public",
+            Event.status == "published",
+            Event.published_at.is_not(None),
+            Institution.verification_status == "approved",
+            ApprovalRequest.status == "approved",
+            ApprovalRequest.event_version == Event.version - 2,
+        )
+        .cte()
+    )
+    tree = (
+        select(published.c.id)
+        .where(published.c.parent_event_id.is_(None))
+        .cte(recursive=True)
+    )
+    return select(
+        tree.union(
+            select(published.c.id).join(tree, published.c.parent_event_id == tree.c.id)
+        ).c.id
+    )
+
+
+async def discovery(db, filters, key=None, parent=None):
     # Keep the production launch closed until safeguarding and consent gates are implemented.
     if settings().app_env == "production":
         return []
-    # Children stay undiscoverable until full ancestor checks ship with sub-event support.
+
     query = (
         select(Event, Institution.name, Venue.name)
         .join(Institution, Institution.id == Event.institution_id)
@@ -29,13 +57,15 @@ async def discovery(db, filters, key=None):
         .where(
             Event.visibility == "public",
             Event.status == "published",
-            Event.parent_event_id.is_(None),
+            Event.id.in_(visible_ids()),
             Event.published_at.is_not(None),
             Institution.verification_status == "approved",
             ApprovalRequest.status == "approved",
             ApprovalRequest.event_version == Event.version - 2,
         )
     )
+    if parent:
+        query = query.where(Event.parent_event_id == parent)
     if key:
         from uuid import UUID
 

@@ -59,8 +59,15 @@ async def latest(db, event_id, lock=False):
 
 
 async def actions(db, user, row, review):
+    from .configuration import Assignment
+
     independent = (
-        row.created_by != user.id
+        not await db.scalar(
+            select(Assignment.id)
+            .join(Membership)
+            .where(Assignment.event_id == row.id, Membership.user_id == user.id)
+        )
+        and row.created_by != user.id
         and review is not None
         and review.requested_by != user.id
     )
@@ -70,6 +77,11 @@ async def actions(db, user, row, review):
         independent,
         row.end_at <= now(),
     )
+
+
+def canonical_hash(data):
+    # Keep the original JSON separators to preserve accepted 0003 reviews.
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
 async def fingerprint(db, row, *, validate):
@@ -93,16 +105,71 @@ async def fingerprint(db, row, *, validate):
         missing = missing_fields(row, categories, now())
         if missing:
             raise HTTPException(422, "Required for review: " + ", ".join(missing))
-        if row.parent_event_id:
-            raise HTTPException(409, "Sub-events are not open for publication")
+
     data = EventInput.model_validate(row).model_dump(mode="json")
+    from .configuration import Schedule
+
+    if row.parent_event_id:
+        data["parent"] = str(row.parent_event_id)
+    slots = list(
+        await db.scalars(
+            select(Schedule).where(Schedule.event_id == row.id).order_by(Schedule.id)
+        )
+    )
+    if slots:
+        data["sessions"] = [
+            {
+                c.name: (
+                    None if getattr(s, c.name) is None else str(getattr(s, c.name))
+                )
+                for c in Schedule.__table__.columns
+                if c.name not in ("created_at", "updated_at")
+            }
+            for s in slots
+        ]
+        data["rooms"] = [
+            (str(v.id), v.name, v.address, v.latitude, v.longitude, v.capacity)
+            for v in await db.scalars(
+                select(Venue)
+                .where(Venue.id.in_([s.venue_id for s in slots]))
+                .order_by(Venue.id)
+                .with_for_update(read=True)
+            )
+        ]
+    from .participation import policy
+
+    rules = await policy(db, row.id)
+    if rules:
+        data["eligibility"] = rules
+    from .configuration import Media
+
+    assets = list(
+        await db.scalars(
+            select(Media).where(Media.event_id == row.id).order_by(Media.id)
+        )
+    )
+    if assets:
+        if validate:
+            # Row locks serialize replacements. A matching metadata hash alone
+            # cannot prove that a reviewed file is still available.
+            from starlette.concurrency import run_in_threadpool
+            from . import media
+            try:
+                for asset in assets:
+                    await run_in_threadpool(media.store.read, asset.storage_key, asset.checksum)
+            except OSError:
+                raise HTTPException(503, "Reviewed media unavailable") from None
+        data["media"] = [
+            (str(m.id), m.media_type, m.content_type, m.checksum, m.display_order)
+            for m in assets
+        ]
     data["categories"] = [(str(c.id), c.name, c.slug) for c in categories]
     data["venue"] = (
         [venue.name, venue.address, venue.latitude, venue.longitude, venue.capacity]
         if venue
         else None
     )
-    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    return canonical_hash(data)
 
 
 async def transition(db, user, event_id, command, body):

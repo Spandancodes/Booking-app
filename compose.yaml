@@ -39,6 +39,7 @@ services:
       context: ./backend
       target: runtime
     environment: *backend_env
+    volumes: [media_data:/var/lib/campus-media]
     ports: ['127.0.0.1:8000:8000']
     depends_on:
       migrate: {condition: service_completed_successfully}
@@ -57,3 +58,4 @@ services:
     restart: unless-stopped
 volumes:
   postgres_data:
+  media_data:

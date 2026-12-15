@@ -87,6 +87,8 @@ def pytest_collection_modifyitems(items):
         name=item.originalname or item.name
         if "/unit/" in str(item.path): category="unit"
         elif "migration" in name: category="migration"
+        elif "test_storage.py" in str(item.path): category="storage"
+        elif "test_configuration_api.py" in str(item.path): category="api"
         elif "constraints" in str(item.path): category="database"
         elif any(word in name for word in ("concurrent","serializes")): category="concurrency"
         elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py", "test_lifecycle_api.py")): category="api"

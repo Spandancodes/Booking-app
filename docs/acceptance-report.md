@@ -1,3 +1,113 @@
+# Phase 2C acceptance report
+
+December 16, 2026 · Asia/Kolkata
+
+**Phase 2C passed isolated development acceptance.** The final `./scripts/test-acceptance.sh` exited 0 with 30 successful stages. All 291 distinct cases passed. The [Phase 2B inventory](../scripts/phase2b-inventory.json) contained 231 cases, all retained. Each final repeat passed the same 229 backend, 43 component and 19 Chromium cases. Counts exclude repeated execution, category deselections, compilation and discovery.
+
+| Category | Previous | Added | Total | Passed | Failed | Skipped | Unexecuted |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Backend unit | 77 | 14 | 91 | 91 | 0 | 0 | 0 |
+| Migration | 4 | 1 | 5 | 5 | 0 | 0 | 0 |
+| Database constraints | 6 | 2 | 8 | 8 | 0 | 0 | 0 |
+| API integration | 23 | 3 | 26 | 26 | 0 | 0 | 0 |
+| Security | 58 | 9 | 67 | 67 | 0 | 0 | 0 |
+| Concurrency | 17 | 10 | 27 | 27 | 0 | 0 | 0 |
+| Storage integration | 0 | 5 | 5 | 5 | 0 | 0 | 0 |
+| Vitest | 34 | 9 | 43 | 43 | 0 | 0 | 0 |
+| Playwright Chromium | 12 | 7 | 19 | 19 | 0 | 0 | 0 |
+| **Distinct tests** | 231 | 60 | 291 | 291 | 0 | 0 | 0 |
+
+## Implementation and controls
+
+- **Schema.** PostgreSQL inspection verified 21 application tables at 0003 and 27 at 0006, or 22 and 28 including alembic_version. [0004](../backend/alembic/versions/0004_agenda.py) added organizers and schedules. [0005](../backend/alembic/versions/0005_access.py) added eligibility, allowed institutions and invitations. [0006](../backend/alembic/versions/0006_media.py) added media metadata. The three revisions separate the backend stages. See the [physical design](database-design.md) and [ERD](erd.md) for indexes, checks and FKs. btree_gist is the only added extension.
+- **Hierarchy and allocation.** Creation fixes the parent edge under host authorization. Recursive visibility excludes private or withdrawn ancestors. The partial GiST exclusion constraint rejects simultaneous exclusive reservations while allowing adjacent intervals. Cancellation releases the event's own reservations. Child statuses, history and independent reservations remain intact.
+- **Permissions and review.** The service rechecks active host membership and per-event responsibilities. Only authorized administrators can assign. Operational grants and invitations leave the content version unchanged. Draft session, venue, eligibility, allowlist and media changes participate in renewed review. Ordered content, references and media checksums bind publication to a specific submission. Child approvals are independent. Changes to inherited policy take effect through the ancestor's review and visibility gate.
+- **Connected UI.** Organizer and administrator previews link to /organizer/events/[id]/configure. The organizer list includes manageable institution events. Delegates find individual tasks on /organizer. The existing editor handles age and guardian fields. Public details include approved programs, child links and general restrictions. /invitation and /invited/[id] use authenticated acceptance and restricted viewing. See the [API contract](api-design.md) for route names and bodies.
+- **Media.** The private local adapter serves validated images and attachment-only PDF brochures from a separate volume. Immutable server keys, bounded parsing, SHA-256 verification, rollback cleanup, deferred retirement and offline reconciliation cover storage failures. The [workbook](testing-lab.md#phase-2c-practice) documents recovery.
+- **Eligibility and invitations.** Age uses each program's UTC start date. One active enrollment must satisfy restrictions across the hierarchy. Unresolved facts have reason codes. Invitations target an existing verified identity, store only a digest and expire even after acceptance. An invitation never confers eligibility.
+
+## Execution and evidence
+
+The initial isolated gates passed 14 hierarchy/assignment/agenda checks after a query fix, 12 eligibility/invitation/migration checks, and 20 storage/approval/migration checks after a cleanup fix. These subsets overlap the final suite. The original working tree already contained Phase 2B changes. SHA-256 verification matched test.py and migrations 0001, 0002 and 0003. The standalone project campus-acceptance used campus_unit_test and campus_test with separate test storage. Test project resources were recreated without targeting development volumes.
+
+The runner verified a fresh schema, repeated upgrades, metadata consistency, downgrade and preservation of institutional data, event identity, approval identity and digest. The retained approval could publish after upgrade. Live readiness confirmed campus_test at head 0006. The actual frontend proxy, SMTP through Mailpit, backend and PostgreSQL recreation, committed sentinel, uploaded poster and brochure checksums, HTTP retrieval, hot reload of disposable source copies and runtime restoration passed. Both frontend passes ran lint, TypeScript, Vitest, production webpack build and packaging. Two additional time-zone runs each passed 17 event component checks.
+
+Backend coverage recorded 1,575 of 2,011 statements and 166 of 438 branches, 71.09% combined. Frontend coverage in the configured scope recorded 69.53% statements, 61.33% branches, 59.04% functions and 69.13% lines. These figures leave untested paths. Passing acceptance does not establish exhaustive coverage.
+
+Both npm audits reported zero known vulnerabilities. pip-audit reported no known vulnerabilities across 73 distributions. The unpublished local campus-foundation package was outside registry coverage. The audited image included Pillow 13.0.0, pypdf 7.4.0 and python-multipart 0.0.34.
+
+The seven new browser scenarios used real services and independent account contexts. They covered child creation, a multi-day booking conflict with adjacent recovery, restricted assignments, student eligibility, reviewed poster and brochure delivery, authenticated recipient access via Mailpit, and withdrawal followed by renewed publication. [The catalog](test-cases.md) maps cases to code. Evidence lives in the ignored .artifacts directory. Inspect summary.json, backend-*.xml, frontend-first.xml, frontend.xml, browser-first.xml, browser.xml, phase2c-comparison.json and per-stage logs. The [comparison script](../scripts/compare-inventory.py) checks class/name multisets and refuses failed or skipped cases.
+
+## Defects and corrections
+
+| Classification and failing check | Cause and correction | Retest evidence |
+|---|---|---|
+| Application bug · test_schedule_boundaries_and_scope | A strict body integer rejected the textual version query with 422 before the nested ID check. A positive integer query parameter now permits parsing and reaches the ownership check. | A mismatched schedule returns 404. A valid delete persists. |
+| Application bug · test_media_round_trip, test_failed_replacement and test_metadata_failure | Parsed Starlette FormData did not implement async context management. upload now closes it explicitly in finally after bounded reading. | The complete storage layer passed, including injected disk and database failures. |
+| Test fixture issue · component suite | Four assertions used DOM matchers before their Vitest registration. The suite imports the installed matcher extension. | All configuration cases passed, including duplicate writes and preserved fields. |
+| Test locator issues · CONFIG-02 and CONFIG-03 | A document-wide alert also matched the route announcer. A member select was ambiguous with its option text. Scope the alert to main and use an explicitly labelled combobox. | The first diagnostic browser run passed 15 of 19. Both final browser runs passed all 19. |
+| Test environment and retry interaction · E2E-03 and E2E-05 | Worker restarts repeated fixture sign-ins. The E2E-05 trace confirmed 429. The other timeout occurred in the same login sequence without independent status evidence. Corrected the earlier selectors and reran a clean stack without relaxing rate limits. | Both session journeys passed twice. |
+| Outdated test expectation · test_schema_inventory_and_column_contract | The first full run failed the exact 0003 inventory check. Added all six expected relations while preserving set equality, user-column and FK assertions. | All database checks and the inventory comparison passed on the final run. |
+
+## Release boundaries
+
+Production discovery and audience access stay closed. Live Google OAuth, HTTPS and secure cookies, child safety, verified guardian consent, moderation, malware scanning, isolated production object delivery, distributed rate limiting, operational security, backups and restore drills remain outstanding. Email delivery and SQL commit are separate operations. An interrupted transaction may leave an unusable link or orphan bytes. Validation does not establish malware safety. The program embeds the first 100 visible direct children. UI edits are section-based and should be saved before switching sections. Eligibility is advisory. No registration, ticketing, payment, competition engine, personalized recommendation or later milestone was started.
+
+---
+
+# Phase 2B acceptance report
+
+December 16, 2026 · Asia/Kolkata
+
+**Phase 2B passed isolated development acceptance.** The final `./scripts/test-acceptance.sh` exited 0. All 27 stages passed. Comparing JUnit case names against Phase 2A found zero missing tests. The repeat run passed the same 185 backend, 34 frontend and 12 browser cases. Lint, TypeScript, production build and packaging passed.
+
+## Implementation
+
+Phase 2B connects the organizer dashboard, event list, draft editor and preview, institutional queue and review, and public listing and detail. The seven versioned commands share the existing request transaction and event locking. Revision 0003 adds event_approval_requests, bringing the database to 21 application tables plus alembic_version. The original test.py and migrations 0001 and 0002 matched their recorded SHA-256 hashes. Only the isolated Compose project and its two dedicated test databases were used. Development storage was preserved.
+
+| Layer | Retained | Added | Executed | Passed | Failed | Skipped | Unexecuted |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Backend unit | 67 | 10 | 77 | 77 | 0 | 0 | 0 |
+| Migration | 3 | 1 | 4 | 4 | 0 | 0 | 0 |
+| Database constraints | 6 | 0 | 6 | 6 | 0 | 0 | 0 |
+| API | 20 | 3 | 23 | 23 | 0 | 0 | 0 |
+| Security | 47 | 11 | 58 | 58 | 0 | 0 | 0 |
+| Concurrency | 10 | 7 | 17 | 17 | 0 | 0 | 0 |
+| Vitest | 26 | 8 | 34 | 34 | 0 | 0 | 0 |
+| Playwright Chromium | 6 | 6 | 12 | 12 | 0 | 0 | 0 |
+| **Distinct cases** | **185** | **46** | **231** | **231** | **0** | **0** | **0** |
+
+The original 185-case baseline contained 153 backend, 26 frontend and six Chromium cases. The current backend total alone is 185. Category deselections, repeats and the nine focused timezone and login-cache checks are excluded from the distinct total.
+
+## Acceptance evidence
+
+| Area | Observed result |
+|---|---|
+| Organizer | EVENT-01 created, edited and reloaded a persisted draft. The form test preserved unsaved text on 409. |
+| Approval and publication | EVENT-02 used separate creator and reviewer contexts. EVENT-04 verified rejection, correction and two attempts. A changed approved version failed publication until reviewed again. |
+| Discovery | EVENT-03 filtered by category and opened the published detail as a student. Public response checks excluded organizer IDs, private venue addresses and review remarks. |
+| Isolation | EVENT-05 denied a foreign administrator access to a private event. API tests denied self-review and unauthorized commands and checked persisted state. |
+| Cancellation and completion | EVENT-06 verified a previously visible detail and listing disappeared. API checks enforced completion authority and elapsed end time. |
+| Transactions and races | A forced audit constraint failure rolled back the review and event. Seven lifecycle races produced one successful writer, one conflict and one additional audit. |
+| Migration and infrastructure | Fresh migrations, 0001 data retention, 0002 draft and category retention, schema comparison and downgrade checks passed. The live probe confirmed campus_test at 0003. Backend and database recreation retained sentinel data. Proxy, Mailpit, hot reload and runtime restoration passed. |
+| Dependency checks | Both npm audits found zero known vulnerabilities. pip-audit found no known vulnerabilities in 70 distributions. It skipped the unpublished local campus-foundation package. |
+
+The initial review found the organizer preview was incorrectly using the reviewer-only flag. Removing that flag preserved the distinct reviewer route. The draft editor now offers explicit discard and reload after a version conflict. The cancellation test waits for successful rendering before asserting absence. The first Docker check found the daemon stopped. Starting Docker Desktop restored access. No suite controls or rate limits were relaxed.
+
+Backend coverage tooling reported 1,071/1,338 statements and 107/282 branches, 72.72% combined. The selected frontend scope reported 73.45% statements, 64.38% branches, 68.25% functions and 73.02% lines. Browser journeys and coverage measurements have different scopes. The run does not prove exhaustive coverage.
+
+## Reproduction and evidence locations
+
+Run `./scripts/test-acceptance.sh` from the root. The runner uses project campus-acceptance with only compose.test.yaml and serial pytest execution. Local ignored evidence includes `.artifacts/summary.json`, category logs and XML, backend-regression.xml, frontend-first.xml, browser-first.xml, frontend.xml and browser.xml. The baseline is in `.artifacts/phase2a-baseline/`. The local comparison of case-name multisets is in `.artifacts/phase2b-comparison.json`. A future run replaces working reports. The [case catalog](test-cases.md), [walkthrough](phase-2-engineering-walkthrough.md), [testing workbook](testing-lab.md) and [API reference](api-design.md) describe the checks.
+
+## Scope and release boundaries
+
+The public API uses /api/v1/public/events and a slug plus UUID, preserving the original authenticated /events API. Discovery is limited to approved, published, top-level public events in development and test. Public details disappear after cancellation or withdrawal. Production discovery remains closed. Restricted audiences and child event discovery have no public access. The approval digest does not reconstruct past descriptions. Other browser sessions use navigation, focus or manual refresh to see changes.
+
+Live Google OAuth, production HTTPS and browser cookie checks, child-safety review, guardian consent, retention and deletion, operational security and recovery validation remain outstanding. No participant registration, payments, tickets, media, invitation workflow, scheduling engine or recommendation service was added.
+
+---
+
 # Phase 2A acceptance report
 
 December 15, 2026 · Asia/Kolkata

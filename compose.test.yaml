@@ -28,7 +28,7 @@ services:
       GOOGLE_CLIENT_ID: ''
       GOOGLE_CLIENT_SECRET: ''
       COVERAGE_FILE: /artifacts/.coverage
-    volumes: ['./.artifacts:/artifacts']
+    volumes: ['./.artifacts:/artifacts', 'media_test_data:/var/lib/campus-media']
     command: [sh, -c, 'alembic upgrade head && python -m scripts.seed_acceptance && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log']
     depends_on:
       postgres: {condition: service_healthy}
@@ -95,3 +95,4 @@ services:
     command: [sh, -c, 'npm run lint && npm run typecheck && npm test -- --coverage --reporter=default --reporter=junit --outputFile=/artifacts/frontend.xml && npm run build']
 volumes:
   postgres_test_data:
+  media_test_data:

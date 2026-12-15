@@ -1,9 +1,9 @@
-import secrets,time
+import secrets,time,socket
 from collections import defaultdict,deque
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError, InterfaceError, TimeoutError as PoolTimeout
 from app.core.config import settings
 from app.core.exceptions import error
 from app.db.session import engine
@@ -24,8 +24,8 @@ async def security(request:Request,call_next):
         if request.cookies.get("access_token") or request.cookies.get("refresh_token"):
             cookie=request.cookies.get("csrf_token","")
             if not cookie or not secrets.compare_digest(cookie,request.headers.get("x-csrf-token","")): return error(403,"csrf","Invalid CSRF token")
-    if request.url.path.startswith("/api/v1/auth/") and request.method=="POST" and request.url.path not in ("/api/v1/auth/logout", "/api/v1/auth/refresh"):
-        key=(request.client.host,request.url.path)
+    if (request.url.path.startswith("/api/v1/auth/") or request.url.path.endswith(("/invitations","/invitations/accept"))) and request.method=="POST" and request.url.path not in ("/api/v1/auth/logout", "/api/v1/auth/refresh"):
+        key=(request.client.host,"invitations" if "/invitations" in request.url.path else request.url.path)
         stamp=time.monotonic()
         if key not in attempts and len(attempts)>=10000:
             for old in list(attempts):
@@ -49,6 +49,14 @@ async def http_error(request,exc): return error(exc.status_code,"request_error",
 async def validation_error(request,exc): return error(422,"validation_error","Check the submitted fields")
 @app.exception_handler(IntegrityError)
 async def conflict(request,exc): return error(409,"conflict","Resource already exists or conflicts with current state")
+@app.exception_handler(socket.gaierror)
+@app.exception_handler(ConnectionError)
+@app.exception_handler(OperationalError)
+@app.exception_handler(InterfaceError)
+@app.exception_handler(PoolTimeout)
+async def unavailable(request,exc):
+    return error(503,"unavailable","Service temporarily unavailable")
+
 @app.get("/health",tags=["Health"])
 async def health(): return {"status":"ok"}
 @app.get("/ready",tags=["Health"])
@@ -56,3 +64,11 @@ async def ready():
     async with engine.connect() as connection:
         await connection.execute(text("SELECT 1 FROM alembic_version"))
     return {"status":"ready"}
+
+from app.modules.events import agenda
+app.include_router(agenda.router,prefix="/api/v1")
+app.include_router(agenda.delegated,prefix="/api/v1")
+from app.modules.events import participation
+app.include_router(participation.router,prefix="/api/v1")
+from app.modules.events import media
+app.include_router(media.router,prefix="/api/v1")

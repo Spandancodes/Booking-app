@@ -22,19 +22,16 @@ async def make(client, tenants, actor="organizer", **options):
     await login(client, actor)
     category = (await client.get("/api/v1/categories")).json()[0]["id"]
     start = now() + timedelta(days=5)
-    body = (
-        dict(
-            title="Winter Fest",
-            start_at=start.isoformat(),
-            end_at=(start + timedelta(hours=1)).isoformat(),
-            visibility="public",
-            event_format="online",
-            short_description="Program",
-            description="Debate day",
-            category_ids=[category],
-        )
-        | options
-    )
+    body = {
+        "title": "Winter Fest",
+        "start_at": start.isoformat(),
+        "end_at": (start + timedelta(hours=1)).isoformat(),
+        "visibility": "public",
+        "event_format": "online",
+        "short_description": "Program",
+        "description": "Debate day",
+        "category_ids": [category],
+    } | options
     result = await post(client, f"/institutions/{tenants['schools'][0]}/events", body)
     assert result.status_code == 201
     return result.json()["id"], body
@@ -157,6 +154,18 @@ async def test_public_projection_and_cancellation(client, tenants):
         & row.keys()
     )
     assert (await client.get(url + "?offset=1")).json() == []
+    assert (
+        await client.get(url, params={"starts_before": body["start_at"]})
+    ).json() == []
+    assert (
+        await client.get(
+            url,
+            params={"starts_before": body["start_at"], "starts_from": body["end_at"]},
+        )
+    ).status_code == 422
+    assert (
+        await client.get(url, params={"institution_id": str(tenants["schools"][1])})
+    ).json() == []
     assert (await client.get(url + "?status=draft")).status_code == 422
     detail = url + "/" + row["key"]
     assert (await client.get(detail)).json() == row
@@ -277,3 +286,98 @@ async def test_concurrent_lifecycle(client, tenants, monkeypatch, a, b, stage):
             "pending" if stage == 1 else row.status if stage == 2 else "approved"
         )
         assert await db.scalar(select(func.count()).select_from(AuditLog)) == stage + 1
+
+
+async def test_failed_audit_rolls_back_review_and_event(client, tenants, monkeypatch):
+    from app.modules.events import service
+
+    event_id, _ = await make(client, tenants)
+    await transition(client, event_id, "submit", 1)
+    await login(client, "admin")
+
+    # The database rejects this deliberately incomplete audit. The other two
+    # writes must not survive even if SQLAlchemy has already flushed them.
+    def invalid_audit(db, user, action, resource_id):
+        db.add(AuditLog(actor_id=user.id, resource_id=resource_id, action=None))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "audit", invalid_audit)
+        assert (await act(client, event_id, "approve", 2)).status_code == 409
+    async with Session() as db:
+        event = await db.get(Event, UUID(event_id))
+        review = await db.scalar(select(ApprovalRequest))
+        assert (event.version, event.status) == (2, "pending_approval")
+        assert (review.status, review.reviewed_by, review.reviewed_at) == (
+            "pending",
+            None,
+            None,
+        )
+        assert await db.scalar(select(func.count()).select_from(AuditLog)) == 2
+    await transition(client, event_id, "approve", 2)
+
+
+async def test_reviewed_references_and_production_gate(client, tenants, monkeypatch):
+    from app.core.config import settings
+
+    host = tenants["schools"][0]
+    await login(client, "admin")
+    venue = (
+        await post(
+            client,
+            f"/institutions/{host}/venues",
+            {"name": "Studio", "address": "Private street"},
+        )
+    ).json()
+    event_id, body = await make(
+        client, tenants, event_format="physical", venue_id=venue["id"]
+    )
+    await approve(client, event_id)
+    await login(client, "admin")
+    # Updating a referenced record must not bypass renewed approval.
+    response = await client.put(
+        f"/api/v1/institutions/{host}/venues/{venue['id']}",
+        headers=csrf(client),
+        json={"name": "Outside"},
+    )
+    assert response.status_code == 409
+    await login(client, "platform")
+    category = body["category_ids"][0]
+    response = await client.put(
+        f"/api/v1/categories/{category}", headers=csrf(client), json={"name": "Changed"}
+    )
+    assert response.status_code == 409
+    await login(client, "organizer")
+    await transition(client, event_id, "publish", 3)
+    path = "/api/v1/public/events"
+    listing = await client.get(path)
+    assert listing.json()[0]["venue"] == "Studio"
+    assert "Private street" not in listing.text and "Changed" not in listing.text
+    monkeypatch.setattr(settings(), "app_env", "production")
+    assert (await client.get(path)).json() == []
+    assert (await client.get(path + "/" + listing.json()[0]["key"])).status_code == 404
+
+
+async def test_revision_needs_a_new_review_before_publication(client, tenants):
+    event_id, body = await make(client, tenants)
+    await approve(client, event_id)
+    path = "/api/v1/events/" + event_id
+    assert (
+        await client.patch(path, json={"status": "published"}, headers=csrf(client))
+    ).status_code == 405
+    await transition(client, event_id, "revise", 3)
+    result = await client.put(
+        path,
+        headers=csrf(client),
+        json=body | {"description": "Changed agenda", "version": 4},
+    )
+    assert result.status_code == 200
+    assert (await act(client, event_id, "publish", 5)).status_code == 409
+    await transition(client, event_id, "submit", 5)
+    assert (await act(client, event_id, "publish", 6)).status_code == 409
+    await login(client, "admin")
+    await transition(client, event_id, "approve", 6)
+    await login(client, "organizer")
+    await transition(client, event_id, "publish", 7)
+    assert (await client.get("/api/v1/public/events")).json()[0][
+        "description"
+    ] == "Changed agenda"

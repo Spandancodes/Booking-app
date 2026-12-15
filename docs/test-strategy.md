@@ -1,6 +1,6 @@
-# Phase 1.2 test strategy
+# Test strategy through Phase 2C
 
-Phase 1 only. This is a risk-based testing pyramid: cheap pure logic first, real PostgreSQL integration for security/integrity, a small browser suite for cross-service journeys, then infrastructure and audits. A test name or high coverage number is not execution evidence. See [acceptance-report.md](acceptance-report.md).
+This is a risk-based testing pyramid: cheap pure logic first, real PostgreSQL integration for security/integrity, a small browser suite for cross-service journeys, then infrastructure and audits. A test name or high coverage number is not execution evidence. See [acceptance-report.md](acceptance-report.md).
 
 ## Coverage matrix
 
@@ -104,3 +104,15 @@ Run the same isolated entrypoint. The category hook now includes test_event_api.
 | concurrency | Same-version edits through two independent requests, one committed winner and one audit |
 
 Publication races and browser event journeys require the later lifecycle and UI. Tests of the pure graph do not prove the existence of lifecycle handlers.
+
+## Phase 2B additions
+
+The acceptance entrypoint discovers policy, migration, security, concurrency and API cases through the existing pytest category hook. test_lifecycle_api.py belongs to the API group. Concurrent cases use separate database sessions inside a single pytest process. Vitest and Playwright discover event cases alongside the existing tests. One worker runs Chromium with independent browser contexts. The live seed is guarded by APP_ENV=test and the dedicated database suffix.
+
+First-pass JUnit reports for frontend and browser are retained as frontend-first.xml and browser-first.xml before the regression overwrites the default output names. Compare (classname, name) multisets with the 2A baseline, including parameterized variants. Compare the sum of backend categories to the regression inventory. Never sum the repeated execution into the distinct total. See [workbook exercises 20–25](testing-lab.md) for focused commands and expected outcomes.
+
+## Phase 2C risk-based verification
+
+Add the storage layer to the serial runner. Unit exercises cover deterministic policy and validation. The database layer isolates actual SQLSTATEs. API and security layers verify committed state, protected projections and lifecycle behavior. Concurrency tests use independent request sessions against real PostgreSQL and avoid assuming which legal writer wins. Storage tests replace only the local root with a fresh temporary directory and deliberately inject faults. Live Chromium exercises the actual storage volume, SMTP and same-origin proxy.
+
+The runner verifies the isolated project label before removing either test volume. Both development volumes remain outside this project. The live probe compares a committed sentinel and uploaded content across service recreation. The final [inventory check](../scripts/compare-inventory.py) compares all 231 earlier case identities with current JUnit data plus repeats. It runs after successful mandatory stages. The acceptance report distinguishes stage failures, initial troubleshooting and final results. Counts and branch coverage alone cannot establish authorization or storage safety.

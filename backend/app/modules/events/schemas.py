@@ -136,11 +136,9 @@ class Page(Input):
     limit: int = Field(default=20, ge=1, le=100)
 
 
-class EventFilters(Page):
+class PublicFilters(Page):
     institution_id: UUID | None = None
     category_id: UUID | None = None
-    status: Status | None = None
-    visibility: Visibility | None = None
     starts_from: AwareDatetime | None = None
     starts_before: AwareDatetime | None = None
 
@@ -153,6 +151,11 @@ class EventFilters(Page):
         ):
             raise ValueError("Empty date interval")
         return self
+
+
+class EventFilters(PublicFilters):
+    status: Status | None = None
+    visibility: Visibility | None = None
 
 
 class Command(Fields):
@@ -181,13 +184,6 @@ class ReviewView(Fields):
     rejection_reason: str | None
 
 
-class PublicFilters(Page):
-    category_id: UUID | None = None
-    institution_id: UUID | None = None
-    starts_from: AwareDatetime | None = None
-    starts_before: AwareDatetime | None = None
-
-
 class PublicEvent(Fields):
     key: str
     title: str
@@ -200,3 +196,20 @@ class PublicEvent(Fields):
     start_at: datetime
     end_at: datetime
     rules: str | None
+
+
+class WorkspaceView(Fields):
+    event: EventView
+    actions: list[
+        Literal[
+            "submit", "approve", "reject", "revise", "publish", "cancel", "complete"
+        ]
+    ]
+    institution: str
+    categories: list[str]
+    venue: VenueView | None
+
+
+class HostView(Fields):
+    id: UUID
+    name: str

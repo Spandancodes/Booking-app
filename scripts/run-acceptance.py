@@ -38,7 +38,7 @@ def stage(name,args):
     return code==0
 
 parser=argparse.ArgumentParser()
-parser.add_argument('--category',choices=['unit','migration','database','api','security','concurrency'])
+parser.add_argument('--category',choices=['unit','migration','database','api','security','concurrency','storage'])
 parser.add_argument('--keep',action='store_true',help='Keep only the isolated test services after debugging')
 args=parser.parse_args()
 
@@ -61,18 +61,18 @@ try:
         sys.exit(0 if backend(args.category) else 1)
     # Start fresh, but remove only this fixed project's labeled test volume.
     if not stage('clean-test-project',COMPOSE+['down','--remove-orphans']): sys.exit(1)
-    volume='campus-acceptance_postgres_test_data'
-    inspect=subprocess.run(['docker','volume','inspect',volume],capture_output=True,text=True)
-    if inspect.returncode==0:
-        labels=json.loads(inspect.stdout)[0].get('Labels') or {}
-        if labels.get('com.docker.compose.project')!='campus-acceptance':
-            raise RuntimeError('Refusing to remove a volume without the isolated project label')
-        if not stage('clean-test-volume',['docker','volume','rm',volume]): sys.exit(1)
+    for volume in ('campus-acceptance_postgres_test_data','campus-acceptance_media_test_data'):
+        inspect=subprocess.run(['docker','volume','inspect',volume],capture_output=True,text=True)
+        if inspect.returncode==0:
+            labels=json.loads(inspect.stdout)[0].get('Labels') or {}
+            if labels.get('com.docker.compose.project')!='campus-acceptance':
+                raise RuntimeError('Refusing to remove a volume without the isolated project label')
+            if not stage('clean-test-volume' if 'postgres' in volume else 'clean-media-volume',['docker','volume','rm',volume]): sys.exit(1)
     # Reset accumulated coverage, not application data.
     for file in OUT.glob('.coverage*'): file.unlink()
     backend('unit')
     stage('frontend-unit',COMPOSE+['run','--build','--rm','--no-deps','frontend-tests'])
-    for category in ['migration','database','api','security','concurrency']:
+    for category in ['migration','database','api','security','concurrency','storage']:
         backend(category)
     started=stage('live-stack',COMPOSE+['up','--build','-d','--wait','backend','frontend'])
     if started:
@@ -88,10 +88,29 @@ try:
     stage('npm-audit',COMPOSE+['run','--rm','--no-deps','frontend-tests','npm','audit','--json'])
     stage('npm-production-audit',COMPOSE+['run','--rm','--no-deps','frontend-tests','npm','audit','--omit=dev','--json'])
     stage('python-audit',COMPOSE+['run','--rm','--no-deps','backend-tests','pip-audit','--format','json'])
+    # The second Vitest and Playwright passes reuse their JUnit locations.
+    # Keep distinct first-pass evidence even if a later regression fails.
+    for suite in ("frontend", "browser"):
+        if any(r["stage"] == ("frontend-unit" if suite == "frontend" else "browser")
+               and r["status"] == "passed" for r in RESULTS):
+            report = OUT / (suite + ".xml")
+            (OUT / (suite + "-first.xml")).write_bytes(report.read_bytes())
     # Independent regression results are retained even after earlier failures.
     stage('frontend-regression',COMPOSE+['run','--rm','--no-deps','frontend-tests'])
     stage('backend-regression',COMPOSE+['run','--rm','--user','0','backend-tests','pytest','-q','--tb=short','--assert=plain','--show-capture=no','--junitxml=/artifacts/backend-regression.xml'])
     if started: stage('browser-regression',COMPOSE+['run','--rm','e2e'])
+    if started:
+        stage("benchmark", COMPOSE+["exec","-T","--user","0","backend","python","-m","scripts.benchmark"])
+        # Only the isolated database is interrupted. Always restore it.
+        try:
+            if stage("database-stop", COMPOSE+["stop","postgres"]):
+                stage("database-unavailable", COMPOSE+["exec","-T","backend","python","-c",
+                    "import httpx; r=httpx.get('http://localhost:8000/ready',timeout=12); assert r.status_code==503 and r.json()['error']['code']=='unavailable',r.status_code"])
+        finally:
+            stage("database-restore", COMPOSE+["up","-d","--wait","postgres"])
+            stage("database-recovery",probe+["services","/artifacts/sentinel.json"])
+    if started and all(r["status"] == "passed" for r in RESULTS):
+        stage("inventory", [sys.executable, str(ROOT/"scripts/compare-inventory.py")])
 finally:
     if not args.keep:
         stage('test-cleanup',COMPOSE+['down','--remove-orphans'])

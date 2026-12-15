@@ -4,3 +4,6 @@ from app.modules.roles.models import *
 from app.modules.auth.models import *
 from app.modules.events.models import Event, Category, Venue, EventCategory
 from app.modules.events.models import ApprovalRequest
+from app.modules.events.configuration import Assignment, Schedule
+from app.modules.events.configuration import Eligibility, Allowed, Invitation
+from app.modules.events.configuration import Media

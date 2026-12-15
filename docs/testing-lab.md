@@ -586,7 +586,8 @@ async def test_schema_inventory_and_column_contract(client):
     async with engine.connect() as db:
         def examine(connection):
             schema=inspect(connection)
-            assert set(schema.get_table_names())==expected|{'alembic_version','categories','venues','events','event_categories'}
+            assert set(schema.get_table_names())==expected|{'alembic_version','categories','venues','events','event_categories','event_approval_requests',
+                'event_organizers','event_schedules','event_eligibility','event_allowed_institutions','event_media','event_invitations'}
             columns={c['name']:c for c in schema.get_columns('users')}
             assert columns['first_name']['nullable'] is False
             assert columns['password_hash']['nullable'] is True
@@ -866,9 +867,11 @@ def pytest_collection_modifyitems(items):
         name=item.originalname or item.name
         if "/unit/" in str(item.path): category="unit"
         elif "migration" in name: category="migration"
+        elif "test_storage.py" in str(item.path): category="storage"
+        elif "test_configuration_api.py" in str(item.path): category="api"
         elif "constraints" in str(item.path): category="database"
         elif any(word in name for word in ("concurrent","serializes")): category="concurrency"
-        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py")): category="api"
+        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py", "test_lifecycle_api.py")): category="api"
         else: category="security"
         item.add_marker(getattr(pytest.mark,category))
         item.user_properties.append(("case_id",item.nodeid))
@@ -1114,7 +1117,7 @@ def stage(name,args):
     return code==0
 
 parser=argparse.ArgumentParser()
-parser.add_argument('--category',choices=['unit','migration','database','api','security','concurrency'])
+parser.add_argument('--category',choices=['unit','migration','database','api','security','concurrency','storage'])
 parser.add_argument('--keep',action='store_true',help='Keep only the isolated test services after debugging')
 args=parser.parse_args()
 
@@ -1137,18 +1140,18 @@ try:
         sys.exit(0 if backend(args.category) else 1)
     # Start fresh, but remove only this fixed project's labeled test volume.
     if not stage('clean-test-project',COMPOSE+['down','--remove-orphans']): sys.exit(1)
-    volume='campus-acceptance_postgres_test_data'
-    inspect=subprocess.run(['docker','volume','inspect',volume],capture_output=True,text=True)
-    if inspect.returncode==0:
-        labels=json.loads(inspect.stdout)[0].get('Labels') or {}
-        if labels.get('com.docker.compose.project')!='campus-acceptance':
-            raise RuntimeError('Refusing to remove a volume without the isolated project label')
-        if not stage('clean-test-volume',['docker','volume','rm',volume]): sys.exit(1)
+    for volume in ('campus-acceptance_postgres_test_data','campus-acceptance_media_test_data'):
+        inspect=subprocess.run(['docker','volume','inspect',volume],capture_output=True,text=True)
+        if inspect.returncode==0:
+            labels=json.loads(inspect.stdout)[0].get('Labels') or {}
+            if labels.get('com.docker.compose.project')!='campus-acceptance':
+                raise RuntimeError('Refusing to remove a volume without the isolated project label')
+            if not stage('clean-test-volume' if 'postgres' in volume else 'clean-media-volume',['docker','volume','rm',volume]): sys.exit(1)
     # Reset accumulated coverage, not application data.
     for file in OUT.glob('.coverage*'): file.unlink()
     backend('unit')
     stage('frontend-unit',COMPOSE+['run','--build','--rm','--no-deps','frontend-tests'])
-    for category in ['migration','database','api','security','concurrency']:
+    for category in ['migration','database','api','security','concurrency','storage']:
         backend(category)
     started=stage('live-stack',COMPOSE+['up','--build','-d','--wait','backend','frontend'])
     if started:
@@ -1164,10 +1167,19 @@ try:
     stage('npm-audit',COMPOSE+['run','--rm','--no-deps','frontend-tests','npm','audit','--json'])
     stage('npm-production-audit',COMPOSE+['run','--rm','--no-deps','frontend-tests','npm','audit','--omit=dev','--json'])
     stage('python-audit',COMPOSE+['run','--rm','--no-deps','backend-tests','pip-audit','--format','json'])
+    # The second Vitest and Playwright passes reuse their JUnit locations.
+    # Keep distinct first-pass evidence even if a later regression fails.
+    for suite in ("frontend", "browser"):
+        if any(r["stage"] == ("frontend-unit" if suite == "frontend" else "browser")
+               and r["status"] == "passed" for r in RESULTS):
+            report = OUT / (suite + ".xml")
+            (OUT / (suite + "-first.xml")).write_bytes(report.read_bytes())
     # Independent regression results are retained even after earlier failures.
     stage('frontend-regression',COMPOSE+['run','--rm','--no-deps','frontend-tests'])
     stage('backend-regression',COMPOSE+['run','--rm','--user','0','backend-tests','pytest','-q','--tb=short','--assert=plain','--show-capture=no','--junitxml=/artifacts/backend-regression.xml'])
     if started: stage('browser-regression',COMPOSE+['run','--rm','e2e'])
+    if started and all(r["status"] == "passed" for r in RESULTS):
+        stage("inventory", [sys.executable, str(ROOT/"scripts/compare-inventory.py")])
 finally:
     if not args.keep:
         stage('test-cleanup',COMPOSE+['down','--remove-orphans'])
@@ -1175,7 +1187,6 @@ finally:
         # its label and removes ONLY this test volume before the fresh-start check.
 # Do not collapse blocked, failed or unexecuted tests into a successful suite.
 sys.exit(0 if RESULTS and all(r['status']=='passed' for r in RESULTS) else 1)
-
 ```
 
 ### backend/scripts/infrastructure_probe.py
@@ -1209,6 +1220,23 @@ async def main(action,path):
             head = ScriptDirectory.from_config(Config('alembic.ini')).get_current_head()
             assert head and await db.scalar(text('SELECT version_num FROM alembic_version')) == head
             print('Connected to', actual, 'at Alembic head', head)
+    if action in ('create','assert'):
+        from app.db.models import Media
+        from app.modules.events.media import store
+        from sqlalchemy import select
+        from hashlib import sha256
+        async with Session() as db:
+            uploads=list(await db.scalars(select(Media)))
+            assert {'poster','brochure'} <= {m.media_type for m in uploads}
+            for item in uploads:
+                data=store.read(item.storage_key,item.checksum)
+                assert len(data)==item.size_bytes
+                assert sha256(data).hexdigest()==item.checksum
+                # Also exercise the same-origin proxy with a real published object.
+                url=f'http://frontend:3000/api/v1/public/events/{item.event_id}/media/{item.id}'
+                with urlopen(url,timeout=10) as response:
+                    assert response.status==200 and response.read()==data
+            print('Verified uploaded files on disk and over HTTP:',len(uploads))
     file=Path(path)
     if action=='create':
         id=uuid.uuid4()
@@ -1386,7 +1414,7 @@ On December 15 the isolated run passed 44 unit, 2 migration, 4 database, 16 API,
 
 ## Phase 2A practice · Drafts and tenant boundaries
 
-Start with the [engineering walkthrough](phase-2-engineering-walkthrough.md). Each command uses the isolated project. Run them sequentially. The earlier experiments describe the Phase 1 run. The shared fixtures and schema example now reflect revision 0002.
+Start with the [engineering walkthrough](phase-2-engineering-walkthrough.md). Each command uses the isolated project. Run them sequentially. The earlier experiments describe the Phase 1 run. The shared fixtures and schema example track the current migration head.
 
 ### Exercise 16 · Predict which layer rejects the write
 
@@ -1405,3 +1433,136 @@ Run `./scripts/test-acceptance.sh --category security` and then `./scripts/test-
 Run `./scripts/test-acceptance.sh --category concurrency`. In [test_concurrent_event_updates](../backend/tests/test_event_security.py), locate the barrier and the two HTTP clients. Trace the second request through managed_event and locked_draft. Explain why the persisted version must be 2, why either title can win and why exactly one update audit proves stronger evidence than a 409 alone.
 
 The full run passed 67 unit, 3 migration, 6 database, 20 API, 47 security and 10 concurrency cases. These are combined Phase 1 and 2A counts. See the [separate milestone totals](acceptance-report.md).
+
+## Phase 2B practice · Trust a specific review
+
+Use the [walkthrough](phase-2-engineering-walkthrough.md) for the implementation and the [acceptance report](acceptance-report.md) for exact final results. Start at the repository root. Run the categories sequentially. Never point a test at a development database.
+
+### Exercise 20 · Reject a stale decision
+
+Run `./scripts/test-acceptance.sh --category unit`. In [test_review_bound_to_content_and_version](../backend/tests/unit/test_lifecycle_policy.py), keep the digest fixed and change the version. Then keep the version fixed and change the digest. Either change must invalidate publication. In test_scoped_actions, compare an independent reviewer with the person who submitted the debate. Trace both inputs through allowed_actions. A graph edge alone does not authorize a caller.
+
+Run `./scripts/test-acceptance.sh --category security`. In [test_approval_cycle](../backend/tests/test_lifecycle.py), identify why the second reviewer receives 409 with version 2 and succeeds with version 6. Read the descending attempt list after resubmission. The rejected attempt must retain its original feedback. Compare the number of successful mutations with the nine audit records. A failed attempt must never increment the version.
+
+### Exercise 21 · Break one part of the transaction
+
+Run `./scripts/test-acceptance.sh --category migration` for test_approval_migration_retains_draft. The test inserts a draft and category link on 0002 and checks the same identities after upgrading. The earlier migration tests verify metadata and the complete downgrade path. Inspect the live probe separately for the active head.
+
+Run `./scripts/test-acceptance.sh --category security` for test_failed_audit_rolls_back_review_and_event and test_duplicate_pending_guard. In the first case a deliberately invalid audit entry triggers a real PostgreSQL constraint. Expect HTTP 409, then read from another session. The event remains pending at version 2, the request has no reviewer and exactly two earlier audit rows exist. Remove the injected error and verify a normal approval succeeds. In the second case a new version bypasses the ordinary pair key but the pending-only index must return SQLSTATE 23505. Check the origin of the integrity error before changing the schema.
+
+### Exercise 22 · Race an approval against rejection
+
+Run `./scripts/test-acceptance.sh --category concurrency`. The seven [test_concurrent_lifecycle](../backend/tests/test_lifecycle.py) variants align requests immediately before their row lookup. Each uses an independent HTTP client and database session. Predict which final states are legal for each pair. Expect one 200, one 409, exactly one attempt, a single version increment and one more audit. With publish versus revise either winner is possible. With edit versus approve the edit cannot modify a pending event. Investigate a hang by checking barrier entry and the order of event and approval locks. Do not substitute a fixed sleep.
+
+### Exercise 23 · Audit a public response
+
+Run `./scripts/test-acceptance.sh --category api` for the private parent and completion cases, then `./scripts/test-acceptance.sh --category security` for audience, projection and production-gate checks. Locate the positive public listing before checking a denied detail. Compare the public result with the organizer workspace. The venue name can appear, while the private address, reviewer remarks, creator ID and audit data cannot. A pending or private ancestor cannot be used as a discovery shortcut. In production the entire discovery query stays closed.
+
+### Exercise 24 · Preserve a person's edits
+
+Run `npm --prefix frontend test -- src/features/events src/features/auth/login-cache.test.tsx`. In [events.test.tsx](../frontend/src/features/events/events.test.tsx), re-render the editor with version 4 after typing against version 3. Inspect the outgoing payload. It must carry version 3. The server conflict must keep the entered title and avoid navigation. Test the timezone round trip with `TZ=Asia/Kolkata npm --prefix frontend test -- src/features/events`. Check the local browser timezone if dates disagree.
+
+For review controls, leave the rejection reason blank and verify no request. Hold the response pending, click the alternative action and verify a single request. Resolve with a 409 and inspect the reload message. Compare the query cache after refreshEvents and after a new login. The former invalidates event resources, while the latter removes the previous person's cache.
+
+### Exercise 25 · Verify four identities in Chromium
+
+Run `./scripts/test-acceptance.sh` for the complete suite. For a focused rerun with no competing acceptance process, use the following commands.
+
+```sh
+docker compose -p campus-acceptance -f compose.test.yaml up --build -d --wait backend frontend
+docker compose -p campus-acceptance -f compose.test.yaml run --build --rm e2e npm run test:e2e -- events.spec.ts
+docker compose -p campus-acceptance -f compose.test.yaml down --remove-orphans
+```
+
+Trace [EVENT-01 through EVENT-06](../frontend/e2e/events.spec.ts). A producer writes, a reviewer decides, a visitor reads and an administrator from another institution attempts access. Independent contexts prevent accidental cookie sharing. EVENT-04 checks both attempts after correction. EVENT-06 checks the previously valid detail and waits for the list response after cancellation before asserting absence. A route returning an error could otherwise look like a successful empty list. Inspect `.artifacts/browser.log` and masked failure diagnostics. Never print cookies or store browser authentication state on disk.
+
+### Phase 2B results on December 16, 2026
+
+The isolated run passed 77 unit, 4 migration, 6 database, 23 API, 58 security and 17 concurrency cases. All 34 Vitest cases passed. A separate run with `TZ=Asia/Kolkata` passed the eight event component cases and the login cache check. Both Chromium runs passed EVENT-01 through EVENT-06 alongside all six earlier journeys. See the [acceptance report](acceptance-report.md) for the case inventory and evidence locations.
+
+## Phase 2C practice
+
+Start in the repository root with Docker running. Run **one command at a time**. Each category refreshes its own reports. Run the full suite last to obtain comparable evidence. Never substitute development Compose files or a development database URL. The [walkthrough](phase-2-engineering-walkthrough.md) explains the functions referenced here.
+
+### Experiment 26 · Predict the shape of a migrated database
+
+```sh
+./scripts/test-acceptance.sh --category migration
+./scripts/test-acceptance.sh --category database
+```
+
+Start with [test_configuration_migration_retains_review](../backend/tests/test_migrations.py). Write down the event, owner, institution, request identity and digest in the snapshot tuple. Compare the tuple before and after upgrading from 0003. The database inspector counts 22 relations including Alembic at 0003 and 28 at 0006. Look at test_schema_inventory_and_column_contract. Why use set equality as well as the count? Replacing a missing table with an unrelated table preserves a count. Compare the six added names individually. If a migration fails, inspect the first SQLSTATE and verify the database name in the test fixture before considering schema changes. A permission error creating btree_gist needs installation privileges on the isolated database.
+
+### Experiment 27 · Reserve a room twice
+
+```sh
+./scripts/test-acceptance.sh --category concurrency
+```
+
+Trace test_concurrent_allocation in [test_configuration.py](../backend/tests/test_configuration.py). The first request starts at minute 0 and lasts 20 minutes. Predict the persisted row count for another start at minute 10, minute 20 and minute 10 at a different room. Expected counts are 1, 2 and 2. Both requests run in independent sessions. Inspect the committed count after both have returned. The [constraint test](../backend/tests/test_configuration_constraints.py) bypasses HTTP and isolates SQLSTATE 23P01. A timeout instead of 23P01 suggests lock contention. Check the event-before-venue lock order and the 10-second test lock timeout.
+
+Repeat the reasoning for test_concurrent_hierarchy_cycle. Two transactions try to make each event the parent of the other. One edge survives. Contrast that case with test_concurrent_child_edit_during_parent_review where two independent writes both succeed. A child draft remains a draft.
+
+### Experiment 28 · Revoke a capability and challenge a review
+
+```sh
+./scripts/test-acceptance.sh --category security
+./scripts/test-acceptance.sh --category api
+```
+
+Use test_delegation and test_membership_revocation_removes_specialist as paired experiments. Revoke the assignment in one case and only the membership in the other. Confirm that a valid session cookie does not preserve authority. A useful negative test proves a positive operation first, repeats it after revocation, then reads PostgreSQL to ensure nothing was written.
+
+Next read test_stale_agenda_digest in [test_access_rules.py](../backend/tests/test_access_rules.py). The test mutates a reviewed session with no version bump to isolate digest validation. Find the comparison in lifecycle.transition. Explain why the database must still say approved after the denied attempt. Trace test_public_agenda to verify that authorized reviewers can inspect session content while a public response contains no private meeting URL.
+
+### Experiment 29 · Decide eligibility without registering anyone
+
+```sh
+./scripts/test-acceptance.sh --category unit
+```
+
+Use [test_participation.py](../backend/tests/unit/test_participation.py). Predict age on February 28 and March 1 for a leap-day birth. Evaluate the same grade and course on two different enrollments, then on the same enrollment. Identify why insufficient_information differs from ineligible. In the API exercise, test_student_eligibility_projection returns eligible with no student attributes. test_eligibility_inheritance combines an unresolved age and a closed ancestor allowlist. A known denial wins. Never infer consent or a reserved seat from this evaluator.
+
+### Experiment 30 · Lose a file at each boundary
+
+```sh
+./scripts/test-acceptance.sh --category storage
+```
+
+Read [test_storage.py](../backend/tests/test_storage.py) and [test_files.py](../backend/tests/unit/test_files.py). Work through these checkpoints.
+
+| Fault | Expected observation | Next diagnostic |
+|---|---|---|
+| Too many streamed bytes or invalid content | 422 with no metadata or object | Compare body cap, file cap, detected format and selected kind |
+| Replacement save fails | 503 and original still retrievable | Compare original checksum with the served bytes |
+| Check constraint fails after save | 409, unchanged draft version and no staged object | Inspect session.info cleanup branch and transaction rollback |
+| Physical deletion fails | Metadata disappears and private retrieval returns 404 | Inventory the unreferenced key |
+| Committed bytes missing or corrupt | 503 with no partial response | Restore the matching verified object from backup |
+
+For a read-only inventory on an already running isolated stack, use the following command.
+
+```sh
+docker compose -p campus-acceptance -f compose.test.yaml exec -T backend python -m scripts.reconcile_media
+```
+
+Recovery requires an offline maintenance window. Stop all writers and verify backups and mount identity. Compare the report against database metadata before considering the explicit --offline-cleanup option. The command locks metadata against writers, considers only server-shaped keys older than 24 hours and never deletes referenced objects. Recheck the report afterward. A missing referenced file requires restoration, not orphan cleanup. The suite exercises compensation with temporary directories. It does not certify production backup recovery.
+
+### Experiment 31 · Use independent browser identities
+
+```sh
+npm --prefix frontend test -- src/features/events/configure.test.tsx
+./scripts/test-acceptance.sh
+```
+
+Trace [CONFIG-01 through CONFIG-07](../frontend/e2e/events.spec.ts). Session reuse stays in memory and every actor has a separate browser context. At CONFIG-02 find the scoped main alert. Next.js also has a route-announcer alert, so a document-wide selector is ambiguous. At CONFIG-03 inspect the role and accessible name of the member selector. For CONFIG-06 find the recipient in Mailpit using the helper without printing the message or action link. A different identity cannot consume the invitation. An explicit recipient click opens the program. Look for 429 in sanitized network evidence if worker restarts trigger repeated sign-ins. Fix the preceding browser failure before changing any authentication policy.
+
+### Experiment 32 · Prove retention
+
+```sh
+python3 scripts/compare-inventory.py
+```
+
+After a completed full suite, inspect [the saved 2B inventory](../scripts/phase2b-inventory.json). Compute the multiset difference between historical and current class/name pairs. A nonempty difference fails the gate even when the new total is higher. Compare the union of backend layers to backend-regression.xml. Compare both first browser and frontend XML files to their repeats. The runner separately checks stage exit codes. Never count repeated tests twice. See [current results](acceptance-report.md).
+
+### Recorded results for Phase 2C on December 16, 2026
+
+The full command and repeat regression passed 291 distinct cases. All 231 prior cases were present. The 229 backend cases include 91 unit, 5 migration, 8 constraint, 26 API, 67 security, 27 concurrency and 5 storage cases. All 43 Vitest and 19 Chromium cases passed. The two event component files also passed all 17 cases in each of Asia/Kolkata and America/New_York. Those reruns do not add distinct tests. See the [acceptance report](acceptance-report.md) for the initial defects, fixes, infrastructure checks and production limits.

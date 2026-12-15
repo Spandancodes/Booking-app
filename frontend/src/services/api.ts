@@ -15,7 +15,7 @@ async function refreshOnce(observedCsrf:string){
 
 export async function api<T=Record<string,unknown>>(path:string,method='GET',body?:unknown,retry=true):Promise<T>{
  const observedCsrf=csrf();
- const response=await fetch('/api/v1'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':observedCsrf},body:body===undefined?undefined:JSON.stringify(body)});
+ const response=await fetch('/api/v1'+path,{method,credentials:'same-origin',headers:{...(body instanceof FormData ? {} : {'Content-Type':'application/json'}),'X-CSRF-Token':observedCsrf},body:body===undefined?undefined:body instanceof FormData?body:JSON.stringify(body)});
  if(response.status===401&&retry&&!path.startsWith('/auth/')){
   refreshing??=refreshOnce(observedCsrf).finally(()=>{refreshing=null;});
   await refreshing;

@@ -61,10 +61,12 @@ async def event_values(db, host, body: EventInput, existing=None):
     return values
 
 
-async def create_event(db, user, host: UUID, body: EventInput):
+async def create_event(db, user, host: UUID, body: EventInput, parent=None):
     await require_host(db, user, host, "events.create")
     values = await event_values(db, host, body)
-    row = Event(institution_id=host, created_by=user.id, **values)
+    row = Event(
+        institution_id=host, parent_event_id=parent, created_by=user.id, **values
+    )
     db.add(row)
     await db.flush()
     await repo.replace_categories(db, row.id, body.category_ids)
@@ -99,6 +101,15 @@ async def locked_draft(db, user, event_id, version):
 
 async def replace_event(db, user, event_id: UUID, body: EventReplace):
     row = await locked_draft(db, user, event_id, body.version)
+    from .configuration import Schedule
+
+    if await db.scalar(
+        select(Schedule.id).where(
+            Schedule.event_id == row.id,
+            (Schedule.start_at < body.start_at) | (Schedule.end_at > body.end_at),
+        )
+    ):
+        raise HTTPException(409, "Move sessions inside the proposed dates first")
     for key, value in (await event_values(db, row.institution_id, body, row)).items():
         setattr(row, key, value)
     row.version += 1
@@ -167,6 +178,18 @@ async def change_venue(db, user, host, body: VenueInput | None, venue_id=None):
         audit(db, user, "venue.deleted", row.id)
         await db.flush()
         return
+    from .configuration import Schedule
+
+    if venue_id and await db.scalar(
+        select(Schedule.id)
+        .join(Event)
+        .where(
+            Schedule.venue_id == venue_id,
+            (Event.status.in_(["pending_approval", "approved", "published"]))
+            | (Schedule.capacity > (body.capacity or 2147483647)),
+        )
+    ):
+        raise HTTPException(409, "Venue used by a protected or larger session")
     if venue_id and await db.scalar(
         select(Event.id)
         .where(

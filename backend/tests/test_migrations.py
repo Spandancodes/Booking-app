@@ -135,3 +135,42 @@ async def test_approval_migration_retains_draft(client, tenants):
     async with Session() as db:
         assert (await db.get(Event, draft.id)).title == "Preserve"
         assert await db.get(EventCategory, (draft.id, key))
+
+
+async def test_configuration_migration_retains_review(client, tenants):
+    from sqlalchemy import inspect, select
+    from app.db.models import ApprovalRequest, Event
+    from test_lifecycle import make, approve
+
+    key, _ = await make(client, tenants)
+    await approve(client, key)
+
+    async def snapshot(count):
+        async with engine.connect() as conn:
+            assert (
+                len(await conn.run_sync(lambda c: inspect(c).get_table_names()))
+                == count
+            )
+            return (
+                await conn.execute(
+                    select(
+                        Event.id,
+                        Event.institution_id,
+                        Event.created_by,
+                        ApprovalRequest.id,
+                        ApprovalRequest.content_hash,
+                    )
+                    .join(ApprovalRequest)
+                    .where(Event.id == uuid.UUID(key))
+                )
+            ).one()
+
+    await engine.dispose()
+    await migration(("downgrade", "0003"))
+    before = await snapshot(22)
+    await engine.dispose()
+    await migration(("upgrade", "head"))
+    assert await snapshot(28) == before
+    from test_lifecycle import transition
+
+    assert (await transition(client, key, "publish", 3))["status"] == "published"

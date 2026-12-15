@@ -1,4 +1,4 @@
-# Architecture decisions for Phase 2A
+# Architecture decisions for Phase 2A and 2B
 
 ## Scope and integration
 
@@ -27,3 +27,29 @@ Cancelled and completed are terminal. Changes to event content, dates, eligibili
 ## Storage and concurrency
 
 Use UUID foreign keys scoped by institution for venues and parent events. Keep event slugs unique per host. Composite keys cost extra index space but remove application-only tenant checks. An integer version and row lock prevent last-writer-wins on draft edits. Category tree writes take a transaction advisory lock. Event tree checks serialize relevant changes per institution. Taxonomy and venues use full replacements without client-side version tokens in this milestone. No new infrastructure or binary storage was introduced.
+
+## Phase 2B decisions
+
+The 2A transition table now drives [lifecycle.py](../backend/app/modules/events/lifecycle.py). Changes stay in the modular monolith. A submission freezes the review version. Every successful command increments the event version once, including approval. Publication checks both the previous review version and a SHA-256 digest of canonical event inputs, category IDs, names and slugs, and venue details. The digest detects content drift. It is neither a credential nor an archival copy of prior event text. The history records actors, versions, decisions, times and feedback. A prior decision cannot publish a later revision.
+
+The server derives the action list and re-evaluates it on each write. Event access first requires the existing verified management scope. The reviewer cannot be the creator or the submitter, even under the platform override. A host manager can mark a published event complete after its end. The API does not auto-complete events.
+
+The Phase 2B public read model was distinct from management. At that revision only top-level, explicitly public, approved and published events with approved hosts and matching approval versions appear. A cancelled, withdrawn or completed listing disappears and its public URL returns 404. The organizer retains the state and cancellation reason. Restricted visibility has no public detail view. At 0003 all children were hidden. The Phase 2C policy below supersedes that restriction. Production discovery remains disabled pending safeguarding review.
+
+An event with approval records retains those records via a restrictive foreign key. Returning it to draft preserves history. Deleting such a draft conflicts. Venue and category updates cannot alter pending, approved or published events. First withdraw or resolve the affected reviews. No participant records, payments, invitations or file storage are involved.
+
+## Phase 2C · Independent reviews and shared resources
+
+A festival is a container. The child edge is immutable via HTTP. Every child needs its own host-authorized creator and review. The parent review covers the parent program, never the independent child programs. Publication alone does not confer discovery. A recursive query walks from visible roots through visible edges. Cancellation suppresses descendants without rewriting their decisions or deleting history. Ancestor eligibility is a live additional restriction, never an alternative grant. A parent's policy is reviewed at the parent. Its withdrawal hides descendants until renewed approval. Descendants keep their own independent reservations.
+
+Revision 0004 uses btree_gist to combine UUID equality and half-open time ranges. Only active sessions explicitly requesting exclusive use reserve a venue, including draft holds. Non-reserving listings make no space guarantee. Cancellation releases reservations. A festival range never books a room. The database is the final arbiter for simultaneous bookings. Deployment requires permission to install the trusted extension or DBA preinstallation. Downgrading leaves this shared extension intact.
+
+Assignment is operational. Institution administrators use events.assign. Only active verified users with an active host membership may receive a task. Lead can manage sessions, media and participation rules. Coordinator can manage sessions and media. Specialists can manage their named area only. No assignment cascades or grants core editing, review, publication, invitation issuance or delegation. Former and current delegates are excluded from independent review. Write requests lock the event before checking the current assignment and taking shared membership locks. Revocation uses the same event lock. Session and policy edits require a matching draft version. They share the request transaction with audit and version updates.
+
+### Policy, delivery and media
+
+One active enrollment must match the complete chain. Use OR within each dimension and AND across dimensions and ancestors. Verified membership means active membership in an approved institution for an email-verified account. It cannot attest that academic claims were independently checked. School/college/university come from that membership's institution. Age is evaluated once per layer at its UTC start date. Leap-day birthdays advance on March 1 in non-leap years. Explicit restricted plus no institutions rejects all. Missing required values and pending guardian consent produce insufficient information unless a definite mismatch takes precedence. Recheck at any future registration boundary.
+
+Each invitation is operational and recipient-bound. Current approved visibility still governs access after a revision. Expiry also terminates accepted access. Issuance uses the existing synchronous SMTP transaction pattern. A commit failure after successful delivery can leave an unusable message. A shared process-local rate bucket limits issuance and redemption. Never persist invitation links in telemetry. No automatic scanner GET can consume one.
+
+Uploads are private immutable local objects with committed metadata. Replacing a file switches metadata first. PostgreSQL cannot undo a filesystem write. Keep both candidates on ambiguous commit and use offline reconciliation. An eventual production adapter needs private S3-compatible objects, narrowly scoped credentials, quarantine, malware scanning, moderation, delivery on an isolated origin, retention, coordinated backups and restore drills. Current parsing does not certify safety.

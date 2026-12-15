@@ -28,6 +28,7 @@ from .schemas import (
     EventInput,
     EventReplace,
     EventView,
+    HostView,
     Page,
     PublicEvent,
     PublicFilters,
@@ -35,6 +36,7 @@ from .schemas import (
     ReviewView,
     VenueInput,
     VenueView,
+    WorkspaceView,
 )
 
 router = APIRouter(tags=["Events"])
@@ -204,7 +206,7 @@ async def history(event_id: UUID, page: Annotated[Page, Query()], user: Actor, d
     ).all()
 
 
-@router.get("/events/{event_id}/workspace")
+@router.get("/events/{event_id}/workspace", response_model=WorkspaceView)
 async def workspace(event_id: UUID, user: Actor, db: DB):
     row = await service.get_event(db, user, event_id)
     review = await lifecycle.latest(db, event_id)
@@ -227,7 +229,7 @@ async def workspace(event_id: UUID, user: Actor, db: DB):
     }
 
 
-@router.get("/users/me/event-hosts")
+@router.get("/users/me/event-hosts", response_model=list[HostView])
 async def event_hosts(user: Actor, db: DB, review: bool = False):
     query = select(Institution).where(Institution.verification_status == "approved")
     if not await is_platform(db, user):

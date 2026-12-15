@@ -1,10 +1,12 @@
-# Campus foundation — Phase 2A
+# Campus foundation — Phase 2C
 
-An initial implementation of user authentication, private profiles, institutions and scoped memberships. Existing `test.py` is preserved. No event, ticketing or payment modules are included.
+Open **Event configuration** from a preview or institutional review to work with sub-events, schedules, participation policies, media, assignments and invitations. A delegated member can open their assignment from /organizer. Revisions 0004–0006 build on the 231-case Phase 2B baseline. PostgreSQL needs btree_gist. Development uploads live in the private media_data volume. Read the [storage recovery exercise](docs/testing-lab.md) before maintenance.
 
-**Phase 2A backend foundation passed isolated acceptance.** The 185 distinct tests include all Phase 1 cases and 36 new backend cases. Revision 0002 implements event drafts, categories and venues. Approval, publication and event UI remain future work. See the [engineering walkthrough](docs/phase-2-engineering-walkthrough.md) and [ERD](docs/erd.md).
+The event workflow now connects the organizer dashboard at `/organizer`, the institutional review queue at `/institution/events/approvals` and public listings at `/events`. Revision 0003 adds approval history. Use separate verified organizer and institution administrator accounts in the same approved institution. Public discovery remains disabled in production pending safeguarding review.
 
-**Phase 1.2 isolated acceptance passed on December 15, 2026.** All 149 distinct tests and 27 runner stages passed. Live Google OAuth and production child-safety checks remain outstanding. See [current acceptance report](docs/acceptance-report.md), [test strategy](docs/test-strategy.md), [test catalog](docs/test-cases.md) and [practical laboratory](docs/testing-lab.md).
+[Current acceptance report](docs/acceptance-report.md) · [Engineering walkthrough](docs/phase-2-engineering-walkthrough.md) · [ERD](docs/erd.md) · [API reference](docs/api-design.md)
+
+The Phase 2A baseline comprised 185 cases including all 149 Phase 1 cases. The original `test.py` is preserved. Live Google OAuth, production HTTPS, guardian consent, child safety and operational readiness remain separate launch gates.
 
 ## Start
 

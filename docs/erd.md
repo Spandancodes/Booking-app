@@ -51,20 +51,47 @@ erDiagram
 
 Membership and role joins determine live authority. A creator reference records provenance. Audit records use the existing polymorphic resource_id.
 
-## Planned extensions only (2B and 2C)
+## Phase 2B physical extension (revision 0003)
 
 ```mermaid
 erDiagram
- events ||--o{ event_approval_requests : revisions
- users ||--o{ event_approval_requests : reviews
+    events ||--o{ event_approval_requests : receives
+    users ||--o{ event_approval_requests : submits
+    users o|--o{ event_approval_requests : reviews
+    event_approval_requests {
+        uuid id PK
+        uuid event_id FK
+        uuid requested_by FK
+        uuid reviewed_by FK
+        int event_version
+        string content_hash
+        string status
+        string remarks
+        string rejection_reason
+        timestamptz submitted_at
+        timestamptz reviewed_at
+    }
+```
+
+One pending row per event. Past attempts stay attached to the original event.
+
+## Phase 2C physical extensions (0004–0006)
+
+```mermaid
+erDiagram
  events ||--o{ event_organizers : assigns
  institution_memberships ||--o{ event_organizers : represents
  events ||--o{ event_schedules : sessions
  venues o|--o{ event_schedules : location
- events ||--o{ event_eligibility : rules
+ events ||--o| event_eligibility : rules
  events ||--o{ event_allowed_institutions : permits
  institutions ||--o{ event_allowed_institutions : eligible
  events ||--o{ event_media : references
  events ||--o{ event_invitations : offers
  users ||--o{ event_invitations : receives
+ users ||--o{ event_invitations : issues
+ users ||--o{ event_media : uploads
+ users ||--o{ event_organizers : delegates
 ```
+
+The parent relationship is still events.parent_event_id within the same institution. Access and participation walk the chain independently. Approval binds each event to its own configuration. See [the column dictionary](database-design.md#phase-2c--physical-schema) for constraints and index choices.
