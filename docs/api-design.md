@@ -134,3 +134,25 @@ All paths use the existing /api/v1 prefix. Below, E denotes /events/{event_id}. 
 | GET | /public/events/{event_id}/program, /public/events/{event_id}/media/{item} | Public program and private-store downloads. Program embeds at most 100 visible direct children and no meeting links. |
 
 The existing slug-plus-UUID detail API and discovery listing now include eligible visible descendants. Visibility authorizes reading. Participation checks never create a registration. A child cannot expand an ancestor's audience. Private visibility excludes all audience routes. Institution-only requires an active host membership. Invitation-only requires a current accepted invitation bound to the signed-in identity at each such level. Production audience access, invitations and uploads stay closed.
+
+## Phase 2E routes under /api/v1
+
+| Route | HTTP operations | Access and payload |
+|---|---|---|
+| /artists | GET, POST | Search verified profiles with q, genre_id, artist_type, limit and offset. Creation takes institution_id, name, artist_type, biography and genre_ids. Requires events.create. |
+| /artists/{id}, /artists/by-slug/{slug} | GET | Verified public projection. The ID route also accepts creator PATCH with the current version and full profile fields. |
+| /artists/{id}/genres | PUT | Creator replaces the set with genre_ids and version. |
+| /artists/{id}/image | POST, GET | Creator supplies version in query and file in multipart body. GET requires public verification. |
+| /admin/artists, /admin/artists/{id}/image | GET | Platform review queue and private preview |
+| /users/me/artists | GET | Creator profiles for an authorized institution_id. Management pages use offset in blocks of 100. |
+| /artists/{id}/review | POST | Independent platform reviewer sends status and version. Archived profiles are terminal. |
+| /artists/{id}/events, /artists/{id}/performances | GET | Paginated upcoming appearances. Both paths return one row per upcoming set or the announced event date when no set exists. |
+| /genres, /genres/{id} | GET and POST collection, PATCH item | Active directory. Platform administrators may add, rename or deactivate. |
+| /events/{id}/program | GET, PUT | Manager workspace includes material data and form field definitions. PUT accepts version, kind, audience and details. |
+| /events/{id}/artists | GET, POST | Billing requires artist_id, billing_role, billing_order, announcement_status and draft version. |
+| /events/{id}/stages | GET, POST | Name, venue_id, optional capacity, display_order and draft version |
+| /events/{id}/performances | GET, POST | event_artist_id, schedule_id, optional stage_id, performance_type and draft version |
+
+The last three collections paginate with limit and offset. Append the nested UUID to PATCH with the current draft version and complete editable properties, or DELETE with version in the query. PATCH preserves artist identity. POST returns 201 for new catalog or allocation rows. The server returns 404 for hidden objects, 409 for incompatible versions or reservations and 422 for invalid input. Successful program mutations invalidate event queries. Reload before retrying a stale form.
+
+Public event program and signed audience responses include entertainment.config, lineup and sets. The generic agenda omits performance-linked sessions to avoid disclosing private titles. The artist directory and public event discovery remain disabled in production.

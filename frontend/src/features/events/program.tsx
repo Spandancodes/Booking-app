@@ -1,4 +1,5 @@
 "use client";
+import { Timetable, show } from "./lineup";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ export const restrictions = z.object({
   date: z.string().optional(),
 });
 const program = z.object({
+  entertainment: show.optional(),
   title: z.string(),
   description: z.string(),
   start_at: z.string(),
@@ -107,6 +109,7 @@ export function Program({
       {p.media.map((m) => (
         <FilePreview key={m.id} path={path} item={m} />
       ))}
+      {p.entertainment && <Timetable data={p.entertainment} />}
       {p.children.length > 0 && <h2>Sub-events</h2>}
       {p.children.map((c) => (
         <Link key={c.key} href={"/events/" + c.key}>

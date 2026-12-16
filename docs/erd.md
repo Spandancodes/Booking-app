@@ -95,3 +95,28 @@ erDiagram
 ```
 
 The parent relationship is still events.parent_event_id within the same institution. Access and participation walk the chain independently. Approval binds each event to its own configuration. See [the column dictionary](database-design.md#phase-2c--physical-schema) for constraints and index choices.
+
+## Phase 2E · One schedule for a shared set
+
+```mermaid
+erDiagram
+    institutions ||--o{ artists : sponsors
+    users ||--o{ artists : submits
+    genres o|--o{ genres : groups
+    artists ||--o{ artist_genres : plays
+    genres ||--o{ artist_genres : describes
+    artists ||--o{ event_artists : billed
+    events ||--o{ event_artists : features
+    events ||--o{ stages : contains
+    venues ||--o{ stages : houses
+    events ||--o{ event_schedules : owns
+    venues o|--o{ event_schedules : hosts
+    event_artists ||--o{ artist_performances : appears
+    stages o|--o{ artist_performances : presents
+    event_schedules ||--o{ artist_performances : times
+    events ||--o{ event_approval_requests : reviewed
+    events ||--o{ event_categories : classified
+    categories ||--o{ event_categories : includes
+```
+
+The role of event_id on artist_performances is to prove that all three references agree. A shared slot has one row per billed performer. A child festival event owns its own stages and timetable. Moving a resource across events requires a new authorized allocation.

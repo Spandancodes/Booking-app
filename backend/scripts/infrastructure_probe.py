@@ -32,6 +32,13 @@ async def main(action,path):
         from sqlalchemy import select
         from hashlib import sha256
         async with Session() as db:
+            from app.modules.artists.models import Artist
+            portraits=list(await db.scalars(select(Artist).where(Artist.storage_key.is_not(None),Artist.status=="verified")))
+            assert portraits
+            for artist in portraits:
+                with urlopen(f'http://frontend:3000/api/v1/artists/{artist.id}/image',timeout=10) as response:
+                    assert response.read()==store.read(artist.storage_key,artist.checksum)
+            print("Verified artist portraits",len(portraits))
             uploads=list(await db.scalars(select(Media)))
             assert {'poster','brochure'} <= {m.media_type for m in uploads}
             for item in uploads:

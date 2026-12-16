@@ -275,6 +275,14 @@ async def save_slot(db, user, event_id, body, item=None):
             or (venue.capacity and (body.capacity or 0) > venue.capacity)
         ):
             raise HTTPException(422, "Invalid venue or capacity")
+    from app.modules.artists.models import Performance
+
+    if item and await db.scalar(
+        select(Performance.id).where(
+            Performance.event_id == event_id, Performance.schedule_id == item
+        )
+    ):
+        raise HTTPException(409, "Unlink performances before changing this session")
     s = (
         await nested(db, Schedule, event_id, item)
         if item
@@ -307,6 +315,14 @@ async def delete_slot(
     db: DB,
 ):
     row = await access(db, user, event_id, "schedules", True, version)
+    from app.modules.artists.models import Performance
+
+    if item and await db.scalar(
+        select(Performance.id).where(
+            Performance.event_id == event_id, Performance.schedule_id == item
+        )
+    ):
+        raise HTTPException(409, "Unlink performances before changing this session")
     await db.delete(await nested(db, Schedule, event_id, item))
     await change(db, user, row, "session_deleted")
     return {"version": row.version}

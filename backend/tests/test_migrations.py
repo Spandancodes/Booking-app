@@ -58,7 +58,13 @@ async def test_event_migration_preserves_phase_one(client):
     async with Session() as db:
         assert (await db.get(User, user.id)).email == "prior@example.org"
         assert (await db.get(Institution, host.id)).slug == "prior"
-        assert set(await db.scalars(select(Category.name))) == {
+        entertainment = runpy.run_path(
+            str(Path(__file__).parents[1] / "alembic/versions/0007_artists.py")
+        )
+        await db.run_sync(lambda s: entertainment["seed"](s.connection()))
+        assert set(await db.scalars(select(Category.name))) == set(
+            entertainment["music"] + entertainment["culture"]
+        ) | {
             "Model United Nations",
             "Debates",
             "Technology festivals",
@@ -126,8 +132,20 @@ async def test_approval_migration_retains_draft(client, tenants):
             created_by=await db.scalar(select(User.id)),
             institution_id=tenants["schools"][0],
         )
-        db.add(draft)
-        await db.flush()
+        # Revision 0002 predates program_config. ORM implicit RETURNING would
+        # read a server-default column which does not exist at this revision.
+        draft.id = await db.scalar(
+            Event.__table__.insert()
+            .values(
+                title=draft.title,
+                slug=draft.slug,
+                start_at=draft.start_at,
+                end_at=draft.end_at,
+                created_by=draft.created_by,
+                institution_id=draft.institution_id,
+            )
+            .returning(Event.id)
+        )
         key = await db.scalar(select(Category.id))
         db.add(EventCategory(event_id=draft.id, category_id=key))
     await engine.dispose()
@@ -170,7 +188,7 @@ async def test_configuration_migration_retains_review(client, tenants):
     before = await snapshot(22)
     await engine.dispose()
     await migration(("upgrade", "head"))
-    assert await snapshot(28) == before
+    assert await snapshot(34) == before
     from test_lifecycle import transition
 
     assert (await transition(client, key, "publish", 3))["status"] == "published"

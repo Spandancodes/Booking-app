@@ -180,6 +180,10 @@ async def change_venue(db, user, host, body: VenueInput | None, venue_id=None):
         return
     from .configuration import Schedule
 
+    from app.modules.artists.models import Stage
+
+    if venue_id and await db.scalar(select(Stage.id).where(Stage.venue_id == venue_id)):
+        raise HTTPException(409, "Remove affected stages before changing the venue")
     if venue_id and await db.scalar(
         select(Schedule.id)
         .join(Event)

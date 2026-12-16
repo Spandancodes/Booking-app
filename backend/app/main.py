@@ -72,3 +72,7 @@ from app.modules.events import participation
 app.include_router(participation.router,prefix="/api/v1")
 from app.modules.events import media
 app.include_router(media.router,prefix="/api/v1")
+from app.modules.artists import router as artists
+app.include_router(artists.router,prefix="/api/v1")
+from app.modules.artists import program
+app.include_router(program.router,prefix="/api/v1")

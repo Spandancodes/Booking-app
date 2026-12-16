@@ -204,6 +204,12 @@ async def lineage(db, id, user=None, accepting=False):
         )
         if not row:
             raise unavailable()
+        if row.program_config.get("audience") == "adult_only" and (
+            not user
+            or not user.date_of_birth
+            or age_on(user.date_of_birth, now().date()) < 18
+        ):
+            raise unavailable()
         if row.visibility != "public":
             if not user:
                 raise unavailable()
@@ -238,7 +244,9 @@ async def layers(db, chain):
     return [
         dict(
             **await policy(db, e.id),
-            minimum_age=e.minimum_age,
+            minimum_age=max(18, e.minimum_age or 0)
+            if e.program_config.get("audience") == "adult_only"
+            else e.minimum_age,
             maximum_age=e.maximum_age,
             guardian=e.guardian_consent_required,
             date=e.start_at.astimezone(timezone.utc).date(),
@@ -411,11 +419,19 @@ async def program(db, chain):
 
     from .configuration import Schedule
 
+    from app.modules.artists.program import audience, Performance
+
     e = chain[0]
     q = (
         select(Schedule, Venue.name)
         .outerjoin(Venue)
-        .where(Schedule.event_id == e.id, Schedule.status == "active")
+        .where(
+            Schedule.event_id == e.id,
+            Schedule.status == "active",
+            Schedule.id.not_in(
+                select(Performance.schedule_id).where(Performance.event_id == e.id)
+            ),
+        )
         .order_by(Schedule.start_at, Schedule.display_order, Schedule.id)
     )
     agenda = [
@@ -434,6 +450,7 @@ async def program(db, chain):
     from .schemas import PublicFilters
 
     return dict(
+        entertainment=await audience(db, e),
         media=await catalog(db, e.id),
         children=await discovery(db, PublicFilters(limit=100), parent=e.id),
         title=e.title,

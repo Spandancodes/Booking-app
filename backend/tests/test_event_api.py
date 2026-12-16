@@ -13,8 +13,8 @@ async def test_draft_crud_and_filters(client, tenants):
     host = tenants["schools"][0]
     url = f"/institutions/{host}/events"
     assert (await client.get("/api/v1/events")).status_code == 401
-    categories = (await client.get("/api/v1/categories")).json()
-    assert len(categories) == 17
+    categories = (await client.get("/api/v1/categories?limit=100")).json()
+    assert len(categories) == 36
     a, b = [c["id"] for c in categories[:2]]
     await login(client, "organizer")
     body = DRAFT | {"category_ids": [a, b], "short_description": "Arts day"}
@@ -133,7 +133,7 @@ async def test_category_tree_crud(client, tenants):
         assert (
             await client.delete(path + value, headers=csrf(client))
         ).status_code == 204
-    assert len((await client.get(path.rstrip("/"))).json()) == 17
+    assert len((await client.get(path.rstrip("/")+"?limit=100")).json()) == 36
 
 
 async def test_venue_ownership_and_capacity(client, tenants):

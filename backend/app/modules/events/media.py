@@ -83,27 +83,7 @@ async def upload(
         or "media" in delegated_rights(await delegation(db, user, initial, lock=False))
     ):
         raise HTTPException(404, "Event not found")
-    try:
-        form = await MultiPartParser(
-            request.headers, bounded(request), max_files=1, max_fields=0
-        ).parse()
-        try:
-            file = form.get("file")
-            if not file:
-                raise ValueError()
-            data = await run_in_threadpool(
-                validate,
-                await file.read(LIMIT + 1),
-                kind,
-                file.content_type,
-                file.filename,
-            )
-        finally:
-            await form.close()
-    except (MultiPartException, ValueError):
-        raise HTTPException(
-            422, "Use a valid PNG, JPEG or static PDF up to 5 MiB"
-        ) from None
+    data, mime = await parse_file(request, kind)
     row = await access(db, user, event_id, "media", True, version)
     if replace:
         item = await nested(db, Media, event_id, replace)
@@ -126,7 +106,7 @@ async def upload(
     db.info.setdefault("staged", []).append((store, key))
     item.storage_key = key
     item.uploaded_by = user.id
-    item.content_type = file.content_type
+    item.content_type = mime
     item.size_bytes = len(data)
     item.media_type = kind
     item.checksum = checksum(data)
@@ -197,3 +177,28 @@ async def public_file(event_id: UUID, item: UUID, db: DB):
 async def audience_file(event_id: UUID, item: UUID, user: Actor, db: DB):
     await lineage(db, event_id, user)
     return await serve(db, event_id, item)
+
+
+async def parse_file(request, kind):
+    try:
+        form = await MultiPartParser(
+            request.headers, bounded(request), max_files=1, max_fields=0
+        ).parse()
+        try:
+            file = form.get("file")
+            if not file:
+                raise ValueError()
+            data = await run_in_threadpool(
+                validate,
+                await file.read(LIMIT + 1),
+                kind,
+                file.content_type,
+                file.filename,
+            )
+        finally:
+            await form.close()
+    except (MultiPartException, ValueError):
+        raise HTTPException(
+            422, "Use a valid PNG, JPEG or static PDF up to 5 MiB"
+        ) from None
+    return data, file.content_type

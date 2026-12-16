@@ -1,3 +1,4 @@
+from sqlalchemy import UniqueConstraint
 from datetime import datetime
 from uuid import UUID
 
@@ -47,6 +48,7 @@ class Schedule(Entity, Base):
     display_order: Mapped[int]
     status: Mapped[str]
     __table_args__ = (
+        UniqueConstraint("event_id","id",name="uq_event_schedule"),
         Index("agenda", "event_id", "start_at"),
         CheckConstraint(
             "end_at>start_at AND capacity>0 AND display_order>=0 AND btrim(title)<>''"

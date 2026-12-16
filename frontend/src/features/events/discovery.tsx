@@ -44,6 +44,7 @@ export function Discovery() {
   return (
     <section className="events">
       <h1>Campus events</h1>
+      <Link href="/artists">Browse artists</Link>
       <label>
         Browse by category
         <select

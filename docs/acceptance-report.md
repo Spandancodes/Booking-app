@@ -1,3 +1,14 @@
+# Development acceptance evidence
+
+| Milestone | Report | Evidence |
+|---|---|---|
+| Phase 2D | [Engineering hardening](phase-2d-acceptance.md) | 297 distinct passing cases, all 291 previous cases retained, 36 recorded stages including the stack resume check |
+| Phase 2E | [Entertainment and event programs](phase-2e-acceptance.md) | [331 distinct passing cases](../scripts/phase2e-inventory.json) across 258 backend, 48 component and 25 browser tests. All 35 stages passed, including repeats and recovery. |
+
+Scope remains local development. The GitHub-hosted workflow has not run. Production discovery is disabled. HTTPS, secure cookies, live Google OAuth, safeguarding, age verification and consent, moderation and malware scanning, storage, data lifecycle, incident response and disaster recovery remain separate release requirements.
+
+## Historical acceptance evidence
+
 # Phase 2C acceptance report
 
 December 16, 2026 · Asia/Kolkata

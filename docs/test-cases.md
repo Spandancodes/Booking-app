@@ -141,3 +141,22 @@ The existing account-switch test also verifies event workspace and review queue 
 | Cross-service contracts | [Browser cases](../frontend/e2e/events.spec.ts) cover CONFIG-01 festival children, 02 adjacent allocation, 03 assignment scope, 04 eligibility, 05 approved media, 06 invitation and 07 renewed approval |
 
 See [the laboratory](testing-lab.md#phase-2c-practice) for exact commands, expected invariants and debugging steps.
+
+## Phase 2D and 2E traceability
+
+The [hardening matrix](phase-2d-acceptance.md) explains the six additional 2D cases. The following rows map the 2E risks to executable files.
+
+| Risk | Exercise | Required result |
+|---|---|---|
+| Untrusted identity or fields | backend/tests/unit/test_artist_validation.py | Unknown claims, wrong template fields and invalid billing rejected |
+| Old schema and upgraded data | backend/tests/test_migrations.py | Preserve the earlier draft, category link and approval hash. Reseeding keeps the same catalog. |
+| Cross-event reference | backend/tests/test_constraints.py | Foreign key and uniqueness failures have the expected SQLSTATE |
+| Unauthorized edit, profile drift | backend/tests/test_artists.py and test_storage.py | Foreign editor denied. Text and portrait changes suppress publication until review. |
+| Concurrency, stale decisions, hidden sets and age | backend/tests/test_program.py | At most one conflicting allocation commits. Stale publication fails. Hidden sets and restricted descendants remain hidden. |
+| Client state | frontend/src/features/events/entertainment.test.tsx | Encoded search, selected genres, local timetable, stage filtering, retained edit and invalidation |
+| ENT-E2E-01 | frontend/e2e/events.spec.ts | Verify a portrait, bill a headliner and support, publish, check the student timetable and artist profile |
+| ENT-E2E-02 | Festival | Two child events, two stages, two days and successful correction of a stage conflict |
+| ENT-E2E-03 | Independent sessions | Another authorized manager is blocked at the same time and succeeds at the adjacent boundary |
+| ENT-E2E-04 | Publication | Replacement performer requires revision and a new decision |
+| ENT-E2E-05 | Authorization | Foreign administrator cannot read another organizer's draft lineup, see their editable profile or enter platform review |
+| ENT-E2E-06 | Audience | Unknown age cannot open adult-only content. An all-ages DJ event remains visible. |

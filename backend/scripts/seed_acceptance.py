@@ -24,6 +24,7 @@ async def main():
         college=await host("Acceptance College","acceptance-college")
         other=await host("Partner College","partner-college")
         for name,school,role_name in [
+            ("curator",college,"platform_admin"),
             ("reviewer",college,"institution_admin"),
             ("producer",college,"organizer"),
             ("visitor",college,"student"),
@@ -36,6 +37,10 @@ async def main():
                       password_hash=hasher.hash(f"acceptance-{name}-123"),email_verified_at=now())
             db.add(user)
             await db.flush()
+            if name=="curator":
+                from app.db.models import PlatformUserRole
+                db.add(PlatformUserRole(user_id=user.id,role_id=await db.scalar(select(Role.id).where(Role.name==role_name))))
+                continue
             member=Membership(user_id=user.id,institution_id=school.id,status="active")
             db.add(member)
             await db.flush()

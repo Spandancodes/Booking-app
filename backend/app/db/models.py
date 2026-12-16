@@ -7,3 +7,4 @@ from app.modules.events.models import ApprovalRequest
 from app.modules.events.configuration import Assignment, Schedule
 from app.modules.events.configuration import Eligibility, Allowed, Invitation
 from app.modules.events.configuration import Media
+from app.modules.artists.models import Artist,Genre,ArtistGenre

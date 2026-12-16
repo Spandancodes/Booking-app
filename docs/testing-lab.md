@@ -1566,3 +1566,31 @@ After a completed full suite, inspect [the saved 2B inventory](../scripts/phase2
 ### Recorded results for Phase 2C on December 16, 2026
 
 The full command and repeat regression passed 291 distinct cases. All 231 prior cases were present. The 229 backend cases include 91 unit, 5 migration, 8 constraint, 26 API, 67 security, 27 concurrency and 5 storage cases. All 43 Vitest and 19 Chromium cases passed. The two event component files also passed all 17 cases in each of Asia/Kolkata and America/New_York. Those reruns do not add distinct tests. See the [acceptance report](acceptance-report.md) for the initial defects, fixes, infrastructure checks and production limits.
+
+## Phase 2D practice
+
+### Experiment 33 · Reproduce a broken publication
+
+Run `./scripts/test-acceptance.sh --category storage`. In [test_missing_approved_bytes_block_publication](../backend/tests/test_storage.py), observe the version after approval and the checksum before deletion. Compare a missing object with a failed metadata insert. In one case PostgreSQL has a valid record and storage needs recovery. In the other case only storage succeeded and rollback must retire the new orphan. Trace the validation branch in [lifecycle.fingerprint](../backend/app/modules/events/lifecycle.py) and the cleanup branch in [session](../backend/app/db/session.py). A stale hash and a missing object need different responses.
+
+### Experiment 34 · Measure and recover
+
+Run `./scripts/test-acceptance.sh` once. Review benchmark.json and listing-plan.txt in .artifacts. Divide requests by elapsed time to recover throughput. Compare the recursive union's actual rows with its estimate, then count SQL round trips. Look at database-unavailable.log, database-restore.log and database-recovery.log in sequence. A failed database probe should not expose a hostname, statement or credential. Refer to the [hardening report](phase-2d-acceptance.md) for results and measurement limits.
+
+## 35. Trace a performance from catalog to campus
+
+Follow the [entertainment laboratory](entertainment-engineering-walkthrough.md) and run the commands one at a time. For a compact database exercise use the following from the root.
+
+```sh
+docker compose -p campus-acceptance -f compose.test.yaml run --build --rm --user 0 backend-tests pytest -q tests/test_program.py
+```
+
+Expect eight cases. Draw a timeline for two sessions starting together. Which lock prevents a double booking when they belong to different events? Compare test_concurrent_artist_reservations with test_concurrent_stage_reservations. A response alone is weak evidence. Find the final count and committed versions asserted by each test.
+
+## 36. Debug a historical migration
+
+Run ./scripts/test-acceptance.sh --category migration. Inspect test_approval_migration_retains_draft. A modern ORM flush can include server defaults in RETURNING even when you never assign them. The 0002 schema lacks program_config. Requesting only Event.id at insert time lets the test use the historical shape. The post-upgrade assertions still check the draft and category. See the [separate results](phase-2e-acceptance.md) for the failing and corrected runs.
+
+## 37. Follow a browser failure
+
+Run ./scripts/test-acceptance.sh for complete isolated execution. Look at the stage list in .artifacts/summary.json before reading logs. A stale log from an earlier run is possible until a stage finishes. For ENT-E2E-01 inspect the last successful artist search, then check whether the locator matched the rendered combobox. For ENT-E2E-03 compare the current URL with the URL the reviewer opened. Prefer waiting for a specific route to sleeping. Review the named tests and public projection in the [walkthrough](entertainment-engineering-walkthrough.md).

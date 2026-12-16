@@ -119,24 +119,52 @@ async def test_media_order_and_version_conflict(client, tenants, disk):
         assert m.display_order == 4
         assert not disk.orphans({m.storage_key})
 
-async def test_missing_approved_bytes_block_publication(client,tenants,disk):
-    from test_configuration import transition,act
-    id,_=await make(client,tenants)
-    item=(await upload(client,id)).json()['id']
-    await transition(client,id,'submit',2)
-    await login(client,'admin')
-    await transition(client,id,'approve',3)
-    await login(client,'organizer')
+
+async def test_missing_approved_bytes_block_publication(client, tenants, disk):
+    from test_configuration import transition, act
+
+    id, _ = await make(client, tenants)
+    item = (await upload(client, id)).json()["id"]
+    await transition(client, id, "submit", 2)
+    await login(client, "admin")
+    await transition(client, id, "approve", 3)
+    await login(client, "organizer")
     async with Session() as db:
-        m=await db.get(Media,UUID(item))
-        data=disk.read(m.storage_key,m.checksum)
+        m = await db.get(Media, UUID(item))
+        data = disk.read(m.storage_key, m.checksum)
         disk.remove(m.storage_key)
-    assert (await act(client,id,'publish',4)).status_code==503
+    assert (await act(client, id, "publish", 4)).status_code == 503
     async with Session() as db:
-        assert (await db.get(Event,UUID(id))).status=='approved'
+        assert (await db.get(Event, UUID(id))).status == "approved"
     disk.path(m.storage_key).write_bytes(data)
-    await transition(client,id,'publish',4)
-    await transition(client,id,'revise',5)
-    assert (await upload(client,id,6,'&replace='+item,png('blue'))).status_code==201
-    assert (await act(client,id,'publish',7)).status_code==409
-    assert (await client.get(f'/api/v1/public/events/{id}/media/{item}')).status_code==404
+    await transition(client, id, "publish", 4)
+    await transition(client, id, "revise", 5)
+    assert (
+        await upload(client, id, 6, "&replace=" + item, png("blue"))
+    ).status_code == 201
+    assert (await act(client, id, "publish", 7)).status_code == 409
+    assert (
+        await client.get(f"/api/v1/public/events/{id}/media/{item}")
+    ).status_code == 404
+
+
+async def test_artist_portrait_requires_new_review(client, tenants, disk, monkeypatch):
+    from test_artists import artist
+    from tests_support import post
+
+    monkeypatch.setattr("app.modules.artists.router.store", disk)
+    a = await artist(client, tenants)
+    path = "/artists/" + a["id"]
+    url = "/api/v1" + path + "/image"
+    r = await client.post(
+        url + "?version=2",
+        headers=csrf(client),
+        files={"file": ("portrait.png", png(), "image/png")},
+    )
+    assert r.status_code == 200
+    assert (await client.get(url)).status_code == 404
+    await login(client, "platform")
+    assert (
+        await post(client, path + "/review", dict(status="verified", version=3))
+    ).status_code == 200
+    assert Image.open(BytesIO((await client.get(url)).content)).size == (5, 5)

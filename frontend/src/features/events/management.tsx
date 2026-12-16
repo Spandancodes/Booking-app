@@ -63,6 +63,7 @@ export function Organizer({ list = false }: { list?: boolean }) {
         <Button asChild>
           <Link href="/organizer/events/create">Create event</Link>
         </Button>
+        <Link href="/organizer/artists">Manage artists</Link>
         <Link href={list ? "/organizer" : "/organizer/events"}>
           {list ? "Organizer dashboard" : "View all events"}
         </Link>
@@ -412,6 +413,9 @@ export function EventWorkspace({
         </Button>
       </div>
       <Preview data={data} />
+      <Link href={"/organizer/events/" + id + "/lineup"}>
+        Lineup and program
+      </Link>
       <Link href={"/organizer/events/" + id + "/configure"}>
         Event configuration
       </Link>

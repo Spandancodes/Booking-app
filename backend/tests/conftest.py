@@ -53,7 +53,7 @@ async def clean_business_data(catalog):
     from app.db.session import engine
     import app.db.models
     from sqlalchemy import text
-    keep={"roles","permissions","role_permissions"}
+    keep={"genres","roles","permissions","role_permissions"}
     tables=[table.name for table in Base.metadata.sorted_tables if table.name not in keep]
     async with engine.begin() as db:
         await db.execute(text("TRUNCATE " + ",".join('"'+t+'"' for t in tables) + " CASCADE"))
@@ -91,7 +91,7 @@ def pytest_collection_modifyitems(items):
         elif "test_configuration_api.py" in str(item.path): category="api"
         elif "constraints" in str(item.path): category="database"
         elif any(word in name for word in ("concurrent","serializes")): category="concurrency"
-        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py", "test_lifecycle_api.py")): category="api"
+        elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py","test_artists.py", "test_lifecycle_api.py")): category="api"
         else: category="security"
         item.add_marker(getattr(pytest.mark,category))
         item.user_properties.append(("case_id",item.nodeid))

@@ -37,3 +37,61 @@ python3 scripts/compare-inventory.py
 ```
 
 The full command writes sanitized logs, JUnit files, summary.json, benchmark.json and listing-plan.txt in .artifacts. The baseline used by the comparison advances at each accepted milestone. Case names are compared as multisets. A repeat pass never adds to distinct totals.
+
+## Performance laboratory
+
+[benchmark.py](../backend/scripts/benchmark.py) verifies APP_ENV=test, a guarded URL and current_database() = campus_test. After the browser journeys it adds 600 synthetic read-model events, one in five private, nine child edges, 300 category links and 2,400 sessions. Synthetic review rows describe already-published read fixtures only. The actual submit/approve/publish path is exercised separately by integration tests and real browsers. A real authenticated user warms up all seven endpoints. An asyncio/HTTPX client runs 280 mixed reads at each concurrency, 40 per endpoint. Each worker waits for its own response. Percentiles use nearest rank and include request and response transfer. At 40 samples per endpoint the p99 is simply the slowest request.
+
+The developer machine exposed ten CPUs to the Linux container. Its cgroup reported no explicit per-container CPU or memory cap. CPU is consumed core-seconds divided by elapsed seconds. Memory is cgroup usage at the beginning and end, not peak RSS. The measured container includes the client and FastAPI process. PostgreSQL runs separately. Requests use internal HTTP without network distance, TLS, CDN, browser rendering or external SMTP. This is a short local diagnostic and supplies no production capacity guarantee.
+
+During recovery the captured category page used two SQL statements. The first involved a recursive union of 485 visible event IDs and a top-N heapsort using 48 KiB. PostgreSQL chose an events sequential scan because most rows passed and used the unique event/version index for review probes. The planner estimated only 11 rows for the union. The first query took 1.260 ms to execute and 1.623 ms to plan. The second fetched category labels for the page together in 0.032 ms of execution. Inner index loops in EXPLAIN are server operations, distinct from issuing SQL once per result in Python. Inspect the retained listing-plan.txt for the measured run's exact estimates. The experiment uses EXPLAIN and EXPLAIN (ANALYZE, BUFFERS) on the actual SQLAlchemy read statements.
+
+The dashboard request measures a 100-row page. The current client fetches every page for exact totals. Wide page responses and serial pagination can cost more than rendering a single public page. The visible-root traversal evaluates the hierarchy even on detail lookups. Authenticated program reads walk ancestors and load eligibility per layer, so deeply nested trees need more round trips. The membership endpoint also fetches roles per membership. Those are candidates for a projected count endpoint, batch reads and a dedicated ancestor lookup if usage warrants them. The small, low-selectivity scans do not justify adding another index. Compare performance at realistic depth and look for pool wait time before changing connection limits. The observed throughput plateau alone cannot diagnose pool exhaustion.
+
+An earlier run lost the Docker socket during the repeat Pytest pass. The container process reported unexpected EOF and subsequent Docker operations could not connect. The incomplete run was discarded. After Docker Desktop restarted, the test stack was restored, readiness returned a generic 503 with PostgreSQL stopped, and the full isolated command was restarted. This interruption was an environment failure.
+
+The fresh run later encountered a server restart between Chromium execution and evidence recording. The browser log reported 19 passes in 23.3 seconds. All 19 JUnit records were checked for failures, errors and skips. Cleanup had stopped the stack. The remaining stages resumed from the saved summary with the same runner commands and named volumes. The additional resume-stack check records the restart. The repeat runs actually execute the complete suites again.
+
+
+## Final results
+
+The clean isolated command exited successfully. All 36 recorded stages passed, including the independent repeat runs and identity comparison. All 291 baseline cases were retained. No repeated test is counted twice.
+
+| Suite | Previous | Added | Total | Passed | Failed | Skipped | Unexecuted |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| backend-unit | 91 | 0 | 91 | 91 | 0 | 0 | 0 |
+| backend-migration | 5 | 0 | 5 | 5 | 0 | 0 | 0 |
+| backend-database | 8 | 0 | 8 | 8 | 0 | 0 | 0 |
+| backend-api | 26 | 0 | 26 | 26 | 0 | 0 | 0 |
+| backend-security | 67 | 4 | 71 | 71 | 0 | 0 | 0 |
+| backend-concurrency | 27 | 0 | 27 | 27 | 0 | 0 | 0 |
+| backend-storage | 5 | 1 | 6 | 6 | 0 | 0 | 0 |
+| frontend | 43 | 1 | 44 | 44 | 0 | 0 | 0 |
+| browser | 19 | 0 | 19 | 19 | 0 | 0 | 0 |
+| **Total** | 291 | 6 | 297 | 297 | 0 | 0 | 0 |
+
+Backend coverage measured 78.68% of statements and 38.01% of branches, 71.39% combined. Vitest's configured scope measured 69.93% statements, 62.7% branches, 59.04% functions and 69.64% lines. These measures do not imply that all risks were exercised.
+
+The stack passed migration and schema checks, PostgreSQL and media persistence, proxy retrieval, Mailpit delivery, hot reload, build, type checking and lint. Both npm audits and the Python registry audit passed. The unpublished local project is outside registry coverage. Database stop, 503 response, restoration and readiness succeeded. GitHub-hosted CI remains unexecuted.
+
+### Local performance evidence
+
+| Concurrent workers | Requests | Requests/s | p50 ms | p95 ms | p99 ms | Errors | CPU cores | Memory start/end MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 280 | 281.5 | 3.13 | 5.46 | 6.38 | 0 | 0.71 | 152 / 154 |
+| 4 | 280 | 431.9 | 8.12 | 14.33 | 30.31 | 0 | 1.18 | 154 / 156 |
+| 8 | 280 | 423.6 | 15.79 | 39.35 | 44.14 | 0 | 1.23 | 156 / 158 |
+
+There were zero unexpected HTTP or transport failures. The following per-path numbers are milliseconds at eight workers.
+
+| Read | p50 | p95 | p99 |
+|---|---:|---:|---:|
+| listing | 14.4 | 28.68 | 39.02 |
+| detail | 13.27 | 21.68 | 44.14 |
+| category | 15.64 | 32.71 | 40.28 |
+| children | 18.64 | 40.05 | 42.79 |
+| sessions | 15.5 | 36.37 | 58.89 |
+| dashboard | 17.65 | 29.43 | 41.2 |
+| media | 16.31 | 41.2 | 44.05 |
+
+The captured listing and category hydration statements took 1.451 ms and 0.033 ms respectively. These results apply to this local mixed read workload only.

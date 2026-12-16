@@ -154,9 +154,12 @@ async def fingerprint(db, row, *, validate):
             # cannot prove that a reviewed file is still available.
             from starlette.concurrency import run_in_threadpool
             from . import media
+
             try:
                 for asset in assets:
-                    await run_in_threadpool(media.store.read, asset.storage_key, asset.checksum)
+                    await run_in_threadpool(
+                        media.store.read, asset.storage_key, asset.checksum
+                    )
             except OSError:
                 raise HTTPException(503, "Reviewed media unavailable") from None
         data["media"] = [
@@ -169,6 +172,11 @@ async def fingerprint(db, row, *, validate):
         if venue
         else None
     )
+    from app.modules.artists.program import material
+
+    extra = await material(db, row, validate)
+    if extra:
+        data["program"] = extra
     return canonical_hash(data)
 
 

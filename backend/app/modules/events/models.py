@@ -1,3 +1,4 @@
+from sqlalchemy.dialects.postgresql import JSONB
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -51,6 +52,7 @@ class Venue(Entity, Base):
 
 
 class Event(Entity, Base):
+    program_config: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     __tablename__ = "events"
     institution_id: Mapped[UUID] = mapped_column(ForeignKey("institutions.id"))
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))

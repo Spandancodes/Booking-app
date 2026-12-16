@@ -24,6 +24,7 @@ def visible_ids():
         .join(Institution, Institution.id == Event.institution_id)
         .where(
             Event.visibility == "public",
+            Event.program_config["audience"].astext.is_distinct_from("adult_only"),
             Event.status == "published",
             Event.published_at.is_not(None),
             Institution.verification_status == "approved",

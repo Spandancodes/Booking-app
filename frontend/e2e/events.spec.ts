@@ -5,7 +5,13 @@ import { login, emailToken } from "./helpers";
 
 // Retain sessions in memory only. Every scenario creates fresh contexts and
 // event data, while a single login per role respects the real sign-in limit.
-const roles = ["producer", "reviewer", "visitor", "partner"] as const;
+const roles = [
+  "producer",
+  "reviewer",
+  "visitor",
+  "partner",
+  "curator",
+] as const;
 type Role = (typeof roles)[number];
 const sessions = new Map<
   Role,
@@ -50,7 +56,12 @@ async function state(page: Page, status: string) {
     status + " · Version",
   );
 }
-async function create(page: Page, visibility = "public", multi = false) {
+async function create(
+  page: Page,
+  visibility = "public",
+  multi = false,
+  category = "Debates",
+) {
   await page.context().addCookies(sessions.get("producer")!.cookies);
   const title = "Debate " + randomUUID().slice(0, 12);
   await page.goto("/organizer");
@@ -61,7 +72,7 @@ async function create(page: Page, visibility = "public", multi = false) {
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Short description").fill("Campus speakers");
   await page.getByLabel("Full description").fill("A day of debate.");
-  await page.getByLabel("Debates", { exact: true }).check();
+  await page.getByLabel(category, { exact: true }).check();
   const year = new Date().getFullYear() + 1;
   await page.getByLabel("Start time").fill(year + "-06-04T10:00");
   await page
@@ -236,6 +247,7 @@ async function configure(page: Page) {
 }
 async function back(page: Page) {
   await page.getByRole("link", { name: "Back to preview" }).click();
+  await page.waitForURL("**/preview");
 }
 async function release(page: Page, title: string) {
   await submit(page);
@@ -456,4 +468,265 @@ test("CONFIG-07 material change requires fresh review", async ({ page }) => {
   await release(page, title);
   await student.reload();
   await expect(student.getByText("New panel", { exact: true })).toBeVisible();
+});
+
+// Every run creates independent, fictional identities. No shared bookings across repeats.
+async function performer(page: Page, image = false) {
+  const name = "DJ " + randomUUID().slice(0, 8);
+  const owner = await actor(page, "producer");
+  await owner.goto("/organizer/artists");
+  await owner.getByLabel("Stage name").first().fill(name);
+  await owner.getByLabel("Techno", { exact: true }).first().check();
+  await button(owner, "Create artist").click();
+  const profile = owner.getByRole("article").filter({ hasText: name });
+  await expect(profile).toContainText("pending");
+  if (image) {
+    await profile
+      .getByLabel("Portrait")
+      .setInputFiles({
+        name: "artist.png",
+        mimeType: "image/png",
+        buffer: await owner.locator("h1").screenshot(),
+      });
+    const uploaded = owner.waitForResponse(
+      (r) =>
+        r.url().includes("/image?version=") && r.request().method() === "POST",
+    );
+    await profile.getByRole("button", { name: "Upload portrait" }).click();
+    expect((await uploaded).ok()).toBeTruthy();
+  }
+  const admin = await actor(page, "curator");
+  await admin.goto("/admin/artists");
+  const card = admin.getByRole("article").filter({ hasText: name });
+  await card.getByRole("button", { name: "Mark verified" }).click();
+  await expect(card.locator("strong")).toHaveText("verified");
+  return name;
+}
+async function lineup(page: Page) {
+  await page.getByRole("link", { name: "Lineup and program" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Billing", exact: true }),
+  ).toBeVisible();
+}
+async function addArtist(page: Page, name: string, role = "headliner") {
+  await page.getByLabel("Search verified artists").fill(name);
+  await page
+    .getByRole("combobox", { name:"Performer", exact: true })
+    .selectOption({ label: name });
+  await page.getByLabel("Billing role").last().selectOption(role);
+  await page.getByLabel("Announcement").last().selectOption("announced");
+  await button(page, "Add artist").click();
+  await expect(
+    page.getByText(name + " · " + role + " · announced"),
+  ).toBeVisible();
+}
+async function stage(page: Page, name: string) {
+  await page.getByLabel("Stage name").last().fill(name);
+  await button(page, "Add stage").click();
+  await expect(page.locator("strong").filter({ hasText: name })).toBeVisible();
+}
+async function slot(
+  page: Page,
+  title: string,
+  start = "04T10:00",
+  end = "04T10:30",
+) {
+  const date = new Date().getFullYear() + 1 + "-06-";
+  await page.getByLabel("Session title").last().fill(title);
+  await page.getByLabel("Session format").last().selectOption("physical");
+  await page
+    .getByLabel("Session venue")
+    .last()
+    .selectOption({ label: "Assembly Hall" });
+  await page
+    .getByLabel("Session start")
+    .last()
+    .fill(date + start);
+  await page
+    .getByLabel("Session end")
+    .last()
+    .fill(date + end);
+  await button(page, "Add session").click();
+  await expect(page.getByText(title + " · active")).toBeVisible();
+}
+async function assign(
+  page: Page,
+  name: string,
+  title: string,
+  room: string,
+  conflict = false,
+) {
+  await page
+    .getByLabel("Performing artist")
+    .last()
+    .selectOption({ label: name });
+  const s = page.getByLabel("Scheduled session").last();
+  await s.selectOption(
+    (await s
+      .locator("option")
+      .filter({ hasText: title })
+      .getAttribute("value")) as string,
+  );
+  await page
+    .getByLabel("Performance stage")
+    .last()
+    .selectOption({ label: room });
+  await button(page, "Add performance").click();
+  if (conflict)
+    await expect(page.locator("main").getByRole("alert")).toContainText(
+      "already scheduled",
+    );
+  else
+    await expect(
+      page.getByText(name + " · " + title + " · " + room),
+    ).toBeVisible();
+}
+test("ENT-E2E-01 DJ night with approved portrait, billing and set times", async ({
+  page,
+}) => {
+  const head = await performer(page, true),
+    support = await performer(page);
+  const title = await create(page, "public", false, "DJ nights");
+  await configure(page);
+  await slot(page, "Opening");
+  await slot(page, "Finale", "04T10:30", "04T11:00");
+  await back(page);
+  await lineup(page);
+  await addArtist(page, head);
+  await addArtist(page, support, "support");
+  await stage(page, "Main");
+  await assign(page, support, "Opening", "Main");
+  await assign(page, head, "Finale", "Main");
+  await back(page);
+  await release(page, title);
+  const student = await openPublic(page, title);
+  await expect(student.getByText("Main · " + head)).toBeVisible();
+  await student.getByRole("link", { name: head }).click();
+  await expect(student.getByAltText(head)).toBeVisible();
+  await expect(student.getByRole("link", { name: title })).toBeVisible();
+});
+test("ENT-E2E-02 festival stages, multiple days and conflict recovery", async ({
+  page,
+}) => {
+  const head = await performer(page),
+    support = await performer(page);
+  const title = await create(page, "public", true, "Cultural festivals");
+  await configure(page);
+  for (const t of [title+" Dance tent", title+" Choir"]) {
+    await page.getByLabel("Sub-event title").fill(t);
+    await button(page, "Create sub-event").click();
+    await expect(
+      page.getByRole("link", { name: t, exact: true }),
+    ).toBeVisible();
+  }
+  await slot(page, "Launch");
+  await slot(page, "Parallel");
+  await slot(page, "Encore", "05T10:00", "05T11:00");
+  await back(page);
+  await lineup(page);
+  await addArtist(page, head);
+  await addArtist(page, support);
+  await stage(page, "North");
+  await stage(page, "South");
+  await assign(page, head, "Launch", "North");
+  await assign(page, support, "Parallel", "North", true);
+  await assign(page, support, "Parallel", "South");
+  await assign(page, head, "Encore", "South");
+  await back(page);
+  await release(page, title);
+  const student = await openPublic(page, title);
+  await student.getByLabel("Filter stage").selectOption("South");
+  await expect(student.getByText("South · " + head)).toBeVisible();
+  await expect(student.getByText("South · " + support)).toBeVisible();
+});
+test("ENT-E2E-03 shared artist cannot be booked twice", async ({ page }) => {
+  const name = await performer(page);
+  await create(page);
+  await configure(page);
+  await slot(page, "First");
+  await back(page);
+  await lineup(page);
+  await addArtist(page, name);
+  await stage(page, "Hall");
+  await assign(page, name, "First", "Hall");
+  await create(page);
+  await configure(page);
+  await slot(page, "Clash");
+  await slot(page, "Later", "04T10:30", "04T11:00");
+  await back(page);
+  const admin = await actor(page, "reviewer");
+  await admin.goto(page.url()); await lineup(admin);
+  await addArtist(admin, name);
+  await stage(admin, "Second");
+  await assign(admin, name, "Clash", "Second", true);
+  await assign(admin, name, "Later", "Second");
+});
+test("ENT-E2E-04 advertised headliner replacement needs another review", async ({
+  page,
+}) => {
+  const first = await performer(page),
+    second = await performer(page);
+  const title = await create(page);
+  await lineup(page);
+  await addArtist(page, first);
+  await back(page);
+  await release(page, title);
+  await button(page, "Return to draft").click();
+  await state(page, "draft");
+  await lineup(page);
+  await page.getByText("Edit billing").click();
+  await button(page, "Remove artist").click();
+  await expect(page.getByText("No artists booked.")).toBeVisible();
+  await addArtist(page, second);
+  await back(page);
+  await state(page, "draft");
+  await expect(button(page, "Publish event")).toHaveCount(0);
+  await release(page, title);
+  const student = await openPublic(page, title);
+  await expect(student.getByRole("link", { name: second })).toBeVisible();
+  await expect(student.locator("main")).not.toContainText(first);
+});
+test("ENT-E2E-05 foreign administrator cannot manage billing or artist", async ({
+  page,
+}) => {
+  const name = await performer(page);
+  await create(page);
+  await lineup(page);
+  await addArtist(page, name);
+  const other = await actor(page, "partner");
+  await other.goto(page.url());
+  await expect(other.locator("main").getByRole("alert")).toContainText(
+    "unavailable",
+  );
+  await expect(other.locator("main")).not.toContainText(name);
+  await other.goto("/organizer/artists");
+  await expect(other.getByText("No profiles yet.")).toBeVisible();
+  await other.goto("/admin/artists");
+  await expect(other.getByText("Artist management unavailable.")).toBeVisible();
+});
+test("ENT-E2E-06 adult-only content stays hidden, all ages festival remains visible", async ({
+  page,
+}) => {
+  for (const policy of ["adult_only", "all_ages"]) {
+    const title = await create(page, "public", false, "DJ nights");
+    await lineup(page);
+    await page.getByLabel("Audience policy").selectOption(policy);
+    await button(page, "Save program").click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await back(page);
+    await release(page, title);
+    if (policy === "adult_only") {
+      const visitor = await actor(page, "visitor");
+      await visitor.goto(
+        "/events/" +
+          title.toLowerCase().replace(" ", "-") +
+          "-" +
+          page.url().split("/").at(-2),
+      );
+      await expect(visitor.locator("main").getByRole("alert")).toContainText(
+        "unavailable",
+      );
+      await expect(visitor.locator("main")).not.toContainText(title);
+    } else await openPublic(page, title);
+  }
 });

@@ -216,3 +216,20 @@ The migrated database grew from 21 to 27 application tables. PostgreSQL also lis
 | [0006](../backend/alembic/versions/0006_media.py) event_media | event_id, uploaded_by, media_type, unique storage_key, content_type, checksum, size_bytes, display_order. Checks bound sizes to 1–5242880 bytes and require fixed hex keys and SHA-256. Original filenames are discarded. | Event/order index supports rendering. Restrictive FK forces explicit media removal before draft deletion. The remaining five tables cascade on event deletion. Approval history retains its existing deletion restriction. |
 
 The application checks cross-table dates, venue scope, membership and capacity under locks. Existing composite event FKs and hierarchy triggers continue enforcing tree invariants. Only exclusive allocation conflicts require btree_gist. Downgrade removes new data and the release trigger. Use disposable databases only. The 2B hashes for roots with no advanced configuration remain valid.
+
+## Phase 2E · Approved programs
+
+Revision 0007 adds the reusable catalog. Revision 0008 adds the event-specific relationships. The schema moves from 27 to 33 application tables plus alembic_version. Both revisions use the current PostgreSQL installation. No new extension is needed. The existing btree_gist venue exclusion remains in effect.
+
+| Relation | Identity, fields and ownership | Invariant and access path |
+|---|---|---|
+| artists | UUID, name, slug, artist_type, biography, institution_id, created_by, status, version, optional storage_key, checksum and content_type | Unique slug and object key. Exact repeated submissions by one creator at one host with the same name and type conflict. The institution index supports management. The status, type and name index helps filtered reads. Substring search may still scan. |
+| genres | UUID, name, slug, parent_genre_id, active, version | Unique name and slug. Parent is immutable through PATCH. A new child can point only at an existing genre. |
+| artist_genres | artist_id and genre_id | Composite primary key, reverse index for genre lookup |
+| event_artists | UUID, event_id, artist_id, assigned_by, billing_role, billing_order, announcement_status, snapshot | One billing per artist per event. Multiple headliners allowed. Order ties use UUID. Reverse artist index supports appearance search. |
+| stages | UUID, event_id, venue_id, name, capacity, display_order | Unique name per event. Positive optional capacity is bounded by venue capacity where specified. Venue index supports protected venue updates. |
+| artist_performances | UUID, event_id, event_artist_id, schedule_id, optional stage_id, performance_type | Unique schedule and billing. Three composite foreign keys enforce a common event. Stage and billing indexes support conflict checks. |
+
+All six except the pure junction use Entity with UUID and timezone-aware creation and update timestamps. The additional unique pairs on schedules, billings and stages supply PostgreSQL composite foreign key targets. The extra index writes buy protection against cross-event joins even in direct SQL. Performance times remain exclusively in event_schedules. Events gain program_config JSONB with an empty default. The API validates the selected shape before storing it. There is no general-purpose JSON patch route.
+
+A downgrade removes dependent performances before stages and billings. It removes the program column and catalog and therefore loses new configuration. Only experiment on a disposable database. The 0007 downgrade retains referenced seed categories. Before any real rollback, preserve the database and private files together. Reconciliation includes artist keys.
