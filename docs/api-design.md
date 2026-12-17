@@ -156,3 +156,25 @@ The existing slug-plus-UUID detail API and discovery listing now include eligibl
 The last three collections paginate with limit and offset. Append the nested UUID to PATCH with the current draft version and complete editable properties, or DELETE with version in the query. PATCH preserves artist identity. POST returns 201 for new catalog or allocation rows. The server returns 404 for hidden objects, 409 for incompatible versions or reservations and 422 for invalid input. Successful program mutations invalidate event queries. Reload before retrying a stale form.
 
 Public event program and signed audience responses include entertainment.config, lineup and sets. The generic agenda omits performance-linked sessions to avoid disclosing private titles. The artist directory and public event discovery remain disabled in production.
+
+## Discovery API at 0009
+
+All paths below use the existing `/api/v1` prefix. Discovery is disabled in production. Search returns `{items, more}`. Each item includes an approved event key, ID, time range, format, categories, host, venue, participation summary, optional performers and poster ID, distance when requested, saved flag and explanations. Direct details use `/public/events/{key}`.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | /discovery/search | Public browsing |
+| GET | /discovery/suggestions | Up to six approved title and key pairs |
+| GET | /discovery/institutions | Approved hosts by q, id or offset |
+| GET | /categories, /artists, /genres | Existing catalog directories |
+| POST | /discovery/nearby | Filter JSON with lat, lon and optional km |
+| GET | /discovery/me/search | Verified viewer, includes saved and recommended sorts |
+| POST | /discovery/me/nearby | Verified nearby results |
+| GET | /discovery/me | Private interests, topics and followed entities |
+| PUT | /discovery/me/interests | Replace categories and optional topics atomically |
+| DELETE | /discovery/me/preferences | Clear interests and follows, retain saves |
+| PUT or DELETE | /discovery/me/{kind}/{id} | Add or remove saved, artists or institutions edge |
+
+Repeat category_ids up to ten times to match any listed category. A separate category_id further restricts the result. Search accepts q, city, category_id, institution_id, genre_id, artist_id, event_format, level, participation, audience, consent, period, zone, start, end, offset and limit. Sort accepts relevance, soon, recent, recommended, featured, trending, distance or saved. Featured means a poster-bearing event by publication date. The UI uses a festival query for its featured collection. See [the filter contract](../backend/app/modules/discovery/filters.py) for exact constraints. Unknown keys and malformed values return 422. Use session cookies and the CSRF header for mutations and nearby POST requests.
+
+The account response adds the server-derived platform_admin flag. Session responses mark current. Membership summaries include institution_name. Authorized member rows include member_name, roles and editable. A write always rechecks authorization.

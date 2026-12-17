@@ -6,7 +6,10 @@ import tempfile
 import time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-BASE=['docker','compose','-p','campus-acceptance','-f',str(ROOT/'compose.test.yaml')]
+import os, re
+project=os.environ['PHASE3_PROJECT']
+if not re.fullmatch('campus-phase3-[0-9a-f]{32}',project): raise ValueError('Expected isolated project')
+BASE=['docker','compose','-p',project,'-f',str(ROOT/'compose.test.yaml')]
 
 def run(args): subprocess.run(args,cwd=ROOT,check=True)
 
@@ -27,20 +30,20 @@ with tempfile.TemporaryDirectory(prefix='campus-hot-reload-',dir=ROOT/'.artifact
     override=temporary/'override.json'
     override.write_text(json.dumps({'services':{
         'backend':{'command':['uvicorn','app.main:app','--host','0.0.0.0','--port','8000','--reload','--no-access-log'],'volumes':[str(temporary/'app')+':/app/app']},
-        'frontend':{'image':'campus-acceptance-frontend-watch:local','build':{'context':str(ROOT/'frontend'),'target':'build'},'command':['npm','run','dev','--','--hostname','0.0.0.0','--webpack'],'volumes':[str(temporary/'src')+':/app/src']}
+        'frontend':{'image':project+'-frontend-watch:local','build':{'context':str(ROOT/'frontend'),'target':'build'},'command':['npm','run','dev','--','--hostname','0.0.0.0','--webpack'],'volumes':[str(temporary/'src')+':/app/src']}
     }}))
     try:
         run(BASE+['-f',str(override),'up','--build','-d','backend','frontend'])
         wait_for('http://backend:8000/health','ok')
-        wait_for('http://frontend:3000/','Your campus account')
+        wait_for('http://frontend:3000/','Explore campus events')
         main=temporary/'app/main.py'
         text=main.read_text()
         assert 'return {"status":"ok"}' in text
         main.write_text(text.replace('return {"status":"ok"}','return {"status":"reload-observed"}'))
         page=temporary/'src/app/page.tsx'
         text=page.read_text()
-        assert 'Your campus account' in text
-        page.write_text(text.replace('Your campus account','Reload observed campus account'))
+        assert 'Explore campus events' in text
+        page.write_text(text.replace('Explore campus events','Reload observed campus account'))
         wait_for('http://backend:8000/health','reload-observed')
         wait_for('http://frontend:3000/','Reload observed campus account')
         print('Both development watchers observed temporary source changes')

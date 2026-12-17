@@ -5,10 +5,10 @@ services:
     environment:
       POSTGRES_USER: campus_test
       POSTGRES_PASSWORD: isolated-test-only
-      POSTGRES_DB: campus_test
+      POSTGRES_DB: campus_phase3_test
     volumes: [postgres_test_data:/var/lib/postgresql/data]
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U campus_test -d campus_test']
+      test: [CMD-SHELL, 'pg_isready -U campus_test -d campus_phase3_test']
       interval: 2s
       retries: 30
   mailpit:
@@ -19,8 +19,8 @@ services:
       target: test
     environment: &test_env
       APP_ENV: test
-      DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres:5432/campus_test
-      TEST_DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres:5432/campus_test
+      DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres:5432/campus_phase3_test
+      TEST_DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres:5432/campus_phase3_test
       JWT_SECRET: test-only-secret-with-more-than-32-characters
       FRONTEND_URL: http://frontend:3000
       SMTP_HOST: mailpit
@@ -28,8 +28,8 @@ services:
       GOOGLE_CLIENT_ID: ''
       GOOGLE_CLIENT_SECRET: ''
       COVERAGE_FILE: /artifacts/.coverage
-    volumes: ['./.artifacts:/artifacts', 'media_test_data:/var/lib/campus-media']
-    command: [sh, -c, 'alembic upgrade head && python -m scripts.seed_acceptance && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log']
+    volumes: ['./.artifacts/phase-3/acceptance:/artifacts', 'media_test_data:/var/lib/campus-media']
+    command: [sh, -c, 'alembic upgrade head && python -m scripts.seed_acceptance && python -m scripts.discovery_catalog && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log']
     depends_on:
       postgres: {condition: service_healthy}
       mailpit: {condition: service_started}
@@ -44,9 +44,9 @@ services:
     environment:
       <<: *test_env
       # Separate database instance for destructive pytest cleanup.
-      DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_unit_test
-      TEST_DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_unit_test
-    volumes: ['./.artifacts:/artifacts']
+      DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_phase3_unit_test
+      TEST_DATABASE_URL: postgresql+asyncpg://campus_test:isolated-test-only@postgres-unit:5432/campus_phase3_unit_test
+    volumes: ['./.artifacts/phase-3/acceptance:/artifacts']
     command: [pytest, -q]
     depends_on:
       postgres-unit: {condition: service_healthy}
@@ -55,10 +55,10 @@ services:
     environment:
       POSTGRES_USER: campus_test
       POSTGRES_PASSWORD: isolated-test-only
-      POSTGRES_DB: campus_unit_test
+      POSTGRES_DB: campus_phase3_unit_test
     tmpfs: [/var/lib/postgresql/data]
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U campus_test -d campus_unit_test']
+      test: [CMD-SHELL, 'pg_isready -U campus_test -d campus_phase3_unit_test']
       interval: 2s
       retries: 30
   frontend:
@@ -82,7 +82,7 @@ services:
       CI: '1'
     depends_on:
       frontend: {condition: service_healthy}
-    volumes: ['./.artifacts:/artifacts']
+    volumes: ['./.artifacts/phase-3/acceptance:/artifacts']
     command: [npm, run, test:e2e]
 
   frontend-tests:
@@ -91,7 +91,7 @@ services:
     build:
       context: ./frontend
       target: build
-    volumes: ['./.artifacts:/artifacts']
+    volumes: ['./.artifacts/phase-3/acceptance:/artifacts']
     command: [sh, -c, 'npm run lint && npm run typecheck && npm test -- --coverage --reporter=default --reporter=junit --outputFile=/artifacts/frontend.xml && npm run build']
 volumes:
   postgres_test_data:

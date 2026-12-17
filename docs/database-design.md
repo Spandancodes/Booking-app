@@ -233,3 +233,9 @@ Revision 0007 adds the reusable catalog. Revision 0008 adds the event-specific r
 All six except the pure junction use Entity with UUID and timezone-aware creation and update timestamps. The additional unique pairs on schedules, billings and stages supply PostgreSQL composite foreign key targets. The extra index writes buy protection against cross-event joins even in direct SQL. Performance times remain exclusively in event_schedules. Events gain program_config JSONB with an empty default. The API validates the selected shape before storing it. There is no general-purpose JSON patch route.
 
 A downgrade removes dependent performances before stages and billings. It removes the program column and catalog and therefore loses new configuration. Only experiment on a disposable database. The 0007 downgrade retains referenced seed categories. Before any real rollback, preserve the database and private files together. Reconciliation includes artist keys.
+
+## Discovery revision 0009
+
+The [migration](../backend/alembic/versions/0009_discovery.py) adds four private tables, moving the application schema from 33 to 37 tables plus Alembic tracking. Saved events and artist and institution follows use a UUID pair as the primary key and a reverse target/time index. A user interest has a generated UUID, a user ID, and exactly one category ID or limited topic. Separate unique constraints reject duplicate categories and topics per user. All edges have timezone-aware creation timestamps and cascade on foreign key deletion. Deactivation and cancellation do not themselves erase edges. Read-time visibility controls exposure.
+
+PostgreSQL pg_trgm and two partial GIN indexes support search. Downgrade removes only this revision's tables and indexes and leaves the extension in place. See [search architecture](search-architecture.md). Table counts are based on metadata pending a PostgreSQL migration run.

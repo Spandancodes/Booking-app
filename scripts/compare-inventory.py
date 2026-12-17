@@ -5,8 +5,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 here = Path(__file__).resolve().parent
-evidence = here.parent / '.artifacts'
-baseline = json.loads((here / 'phase2d-inventory.json').read_text())
+evidence = here.parent / '.artifacts' / 'phase-3' / 'acceptance'
+baseline = json.loads((here / 'phase2e-inventory.json').read_text())
 
 
 def cases(name):
@@ -30,4 +30,4 @@ for suite, names in baseline.items():
 if backend != cases('backend-regression'):
     raise SystemExit('Backend category union differs from the repeat run')
 print(json.dumps(report, indent=2))
-(evidence / 'phase2e-comparison.json').write_text(json.dumps(report, indent=2))
+(evidence / 'phase3-comparison.json').write_text(json.dumps(report, indent=2))

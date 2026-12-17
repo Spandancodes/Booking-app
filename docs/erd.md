@@ -120,3 +120,19 @@ erDiagram
 ```
 
 The role of event_id on artist_performances is to prove that all three references agree. A shared slot has one row per billed performer. A child festival event owns its own stages and timetable. Moving a resource across events requires a new authorized allocation.
+
+## Discovery relationships at 0009
+
+```mermaid
+erDiagram
+ users ||--o{ saved_events : saves
+ events ||--o{ saved_events : receives
+ users ||--o{ artist_followers : follows
+ artists ||--o{ artist_followers : receives
+ users ||--o{ institution_followers : follows
+ institutions ||--o{ institution_followers : receives
+ users ||--o{ user_interests : chooses
+ categories o|--o{ user_interests : classifies
+```
+
+A topic interest has no category link. The database enforces exactly one of category or curated topic. There is no follower directory or historical search table.

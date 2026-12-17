@@ -11,6 +11,7 @@ import {
   refreshEvents,
   useResource,
 } from "./data";
+import { Follow } from "@/features/discovery/account";
 import { api } from "@/services/api";
 
 const types = [
@@ -200,6 +201,15 @@ export function ArtistPage({ slug }: { slug: string }) {
     <section className="events">
       <Link href="/artists">All artists</Link>
       <Profile a={a.data} />
+      <Follow kind="artists" id={a.data.id} />
+      <Link href={"/?artist_id=" + a.data.id}>
+        Explore events with {a.data.name}
+      </Link>
+      {a.data.genres.map((g) => (
+        <Link key={g.id} href={"/?genre_id=" + g.id}>
+          More {g.name} events
+        </Link>
+      ))}
       <h2>Upcoming performances</h2>
       {upcoming.error ? (
         <p role="alert">Schedule unavailable.</p>

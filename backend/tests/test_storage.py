@@ -2,7 +2,6 @@ from io import BytesIO
 from uuid import UUID
 
 import pytest
-from PIL import Image
 from sqlalchemy import select
 from test_configuration import csrf, login, make, publish
 
@@ -19,6 +18,8 @@ def disk(tmp_path, monkeypatch):
 
 
 def png(color="red"):
+    from PIL import Image
+
     out = BytesIO()
     Image.new("RGB", (5, 5), color).save(out, "PNG")
     return out.getvalue()
@@ -167,4 +168,6 @@ async def test_artist_portrait_requires_new_review(client, tenants, disk, monkey
     assert (
         await post(client, path + "/review", dict(status="verified", version=3))
     ).status_code == 200
+    from PIL import Image
+
     assert Image.open(BytesIO((await client.get(url)).content)).size == (5, 5)

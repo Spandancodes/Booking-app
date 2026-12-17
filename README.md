@@ -1,4 +1,10 @@
-# Campus foundation — Phase 2C
+# Campus foundation — Phase 3 discovery
+
+Start at `/` for public discovery, `/saved` for saved events and `/preferences` for interests and follows. Production discovery remains closed. [Current acceptance status](docs/acceptance-report.md) and [the discovery laboratory](docs/phase-3-engineering-walkthrough.md) describe verified checks and outstanding live tests.
+
+Use `./scripts/test-acceptance.sh` for isolated verification. Use `./scripts/phase3-preview.sh` for an independent fictional preview on a Docker-enabled host. Both use dedicated projects. Do not target the development database or the existing authentication demonstration.
+
+## Existing event management
 
 Open **Event configuration** from a preview or institutional review to work with sub-events, schedules, participation policies, media, assignments and invitations. A delegated member can open their assignment from /organizer. Revisions 0004–0006 build on the 231-case Phase 2B baseline. PostgreSQL needs btree_gist. Development uploads live in the private media_data volume. Read the [storage recovery exercise](docs/testing-lab.md) before maintenance.
 

@@ -69,7 +69,7 @@ async def client(migrated_database,monkeypatch,request):
     await clean_business_data(migrated_database)
     attempts.clear()
     smtp=AsyncMock()
-    monkeypatch.setattr("app.modules.auth.service.aiosmtplib.send",smtp)
+    monkeypatch.setattr("aiosmtplib.send",smtp)
     app.state.test_smtp=smtp
     try:
         async with AsyncClient(transport=ASGITransport(app=app),base_url="http://test") as value:
@@ -91,6 +91,7 @@ def pytest_collection_modifyitems(items):
         elif "test_configuration_api.py" in str(item.path): category="api"
         elif "constraints" in str(item.path): category="database"
         elif any(word in name for word in ("concurrent","serializes")): category="concurrency"
+        elif "test_discovery_api.py" in str(item.path) and name in {"test_relevance_matrix","test_combined_location_and_pages","test_topic_interest_and_strict_validation","test_judgments","test_personas","test_combined_context"}: category="api"
         elif any(file in str(item.path) for file in ("test_integration.py", "test_api_contracts.py", "test_event_api.py","test_artists.py", "test_lifecycle_api.py")): category="api"
         else: category="security"
         item.add_marker(getattr(pytest.mark,category))

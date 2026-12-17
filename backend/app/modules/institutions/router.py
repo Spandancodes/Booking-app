@@ -2,7 +2,7 @@ import uuid
 from fastapi import APIRouter,Depends,HTTPException,Query
 from sqlalchemy import select,delete
 from app.db.session import session
-from app.db.models import Institution,Membership,MembershipRole,Role,StudentProfile,StudentEnrollment,VerificationRequest,AuditLog
+from app.db.models import User,Institution,Membership,MembershipRole,Role,StudentProfile,StudentEnrollment,VerificationRequest,AuditLog
 from app.dependencies.auth import verified,authorize
 from app.modules.auth.service import lock_user
 from .schemas import InstitutionInput,Enrollment,Roles
@@ -51,7 +51,11 @@ async def join(id:uuid.UUID,body:Enrollment,user=Depends(verified),db=Depends(se
 async def members(id:uuid.UUID,offset:int=Query(default=0,ge=0),limit:int=Query(default=20,ge=1,le=100),user=Depends(verified),db=Depends(session, scope="function")):
     await authorize(db,user,id)
     # Contact information and academic records intentionally excluded.
-    return [serialize(r) for r in (await db.scalars(select(Membership).where(Membership.institution_id==id).order_by(Membership.created_at).offset(offset).limit(limit))).all()]
+    rows=(await db.execute(select(Membership,User.first_name,User.last_name).join(User).where(Membership.institution_id==id).order_by(Membership.created_at,Membership.id).offset(offset).limit(limit))).all()
+    roles={r.id:[] for r,_,_ in rows}
+    for key,name in await db.execute(select(MembershipRole.membership_id,Role.name).join(Role).where(MembershipRole.membership_id.in_(list(roles)))):
+        roles[key].append(name)
+    return [{**serialize(r),"member_name":first+" "+last,"roles":roles[r.id],"editable":r.status=="active" and r.user_id!=user.id} for r,first,last in rows]
 async def get_membership(db,user,id):
     row=await db.scalar(select(Membership).where(Membership.id==id).with_for_update())
     if not row: raise HTTPException(404,"Membership not found")

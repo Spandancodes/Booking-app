@@ -61,3 +61,9 @@ Keep identity, access, moderation and scheduling separate. A profile is a catalo
 Use the existing draft lock, audit and content hash for lineup, stage, performance and domain configuration changes. A second clock for a set would require synchronizing two mutable intervals. Instead, multiple performers reference one schedule. The event lock protects its stages. An additional artist row lock serializes reservations between institutions. Direct database writers must follow this protocol. The existing GiST exclusion covers exclusive physical venue use.
 
 Keep category, genre and program type distinct. A cultural festival may include a House DJ, a dance crew and a debate. Multiple categories aid browsing. Genres describe artist styles. A single selected program template supplies structured information for review. Separate child events can select different templates. This avoids participant, scoring, election, ticketing and payment systems.
+
+## Phase 3 decisions
+
+The explicit Phase 3 request supersedes earlier phase-only scope and the shared acceptance project name. Keep FastAPI and PostgreSQL. Derive related search text during reads so archived artists and hidden ancestors cannot survive in a separate index. Use bounded offset paging and deterministic tie-breaking. Use consent-based venue distance and host city because the schema has no venue city. Use voluntary preferences, a small topic allowlist and thresholded save activity. Do not introduce location history, paid rankings or external search services. See [search](search-architecture.md) and [recommendations](recommendation-engine.md).
+
+The acceptance runner now uses a fresh project name, standalone test Compose, independent databases, per-project volumes and isolated artifacts. It never deletes named volumes. This trades disk accumulation for preserving existing preview and development data.

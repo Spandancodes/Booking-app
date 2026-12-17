@@ -1,0 +1,15 @@
+# Discovery security review
+
+The [router](../backend/app/modules/discovery/router.py) rejects production requests. Public event discovery excludes private, invitation-only, institution-only and explicitly adult-only events including descendants, even for authenticated users. Authorized restricted views remain in the existing audience endpoints. Publication permission and participation eligibility are distinct. Age bands and guardian consent on cards describe participation requirements. They provide no age assurance.
+
+The server derives the viewer from the existing session, requires email verification on private routes and rejects unknown filter keys. Role assignments go through the existing authorized membership endpoint. Member names appear in the authorized management response only. CSRF and origin checks remain in the FastAPI middleware. Successful responses use no-store. SQL values are bound and sort fragments come from a finite table.
+
+The program response previously included complete excursion arrangements. The audience projection now omits excursion details. Management retains the material for approval. Archived artists cannot qualify a billing match. Institutional discovery exposes only approved ID, name and city. Preference reads omit unapproved targets and are capped at 500 rows per type.
+
+Nearby coordinates travel in a POST body from the UI, with no storage in the database, browser history or local storage. Coordinates exist in React state and a transient query key. Avoid logging request bodies or full query strings. The API shares a filter model with GET, so direct callers should also use POST for coordinates. Browser account changes clear query data. Other open tabs receive an account-change signal containing no identity. Restored pages reload, and private discovery keys include the authenticated account.
+
+## Outstanding assurance
+
+The native checks cover production closure, validation, SQL compilation, response field removal, unauthenticated private access and client account-key changes. Tests awaiting real PostgreSQL cover cancellation, ancestor restrictions, artist withdrawal, concurrent updates, CSRF, private details and cross-account saves. Live browser, revocation and permission races still require acceptance evidence. Do not infer a successful security review from these partial results. The application still needs production safeguarding, media moderation, abuse controls and a data retention policy.
+
+The supplemental in-process probe recorded six anonymous or malformed request checks and eleven production-gate responses in `.artifacts/phase-3/recheck.HzslvC/guards.log`. It used an ASGI transport and substituted the production environment value only in the discovery router. No production system was contacted. The database-backed test_visibility_surfaces, test_follow_and_material_changes and test_revoke_audience_access cases in backend/tests/test_discovery_api.py remain unexecuted. Check these before relying on counts, profile listings, saved reads or media after a permission change.

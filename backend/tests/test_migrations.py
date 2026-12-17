@@ -187,8 +187,124 @@ async def test_configuration_migration_retains_review(client, tenants):
     await migration(("downgrade", "0003"))
     before = await snapshot(22)
     await engine.dispose()
-    await migration(("upgrade", "head"))
+    await migration(("upgrade", "0008"))
     assert await snapshot(34) == before
+    await engine.dispose()
+    await migration(("upgrade", "head"))
+    assert await snapshot(38) == before
     from test_lifecycle import transition
 
     assert (await transition(client, key, "publish", 3))["status"] == "published"
+
+
+async def test_discovery_migration_roundtrip(client, tenants, record_property):
+    """Only the guarded disposable DB fixture may perform this round trip."""
+    from sqlalchemy import inspect, select, text
+    from app.db.models import Institution, Media, Schedule
+    from scripts.discovery_catalog import populate
+
+    async def move(direction, version):
+        await engine.dispose()
+        await migration((direction, version))
+
+    async def inventory(revision):
+        async with engine.connect() as conn:
+            assert (
+                await conn.scalar(text("select version_num from alembic_version"))
+                == revision
+            )
+            tables = set(await conn.run_sync(lambda c: inspect(c).get_table_names()))
+            assert len(tables) == (34 if revision == "0008" else 38)
+            record_property("tables_" + revision, ",".join(sorted(tables)))
+            if revision == "0009":
+                extensions = set(
+                    await conn.scalars(text("select extname from pg_extension"))
+                )
+                assert {"pg_trgm", "btree_gist"} <= extensions
+                indexes = dict(
+                    (
+                        await conn.execute(
+                            text("""select indexname,indexdef from pg_indexes
+                  where schemaname=current_schema() and tablename='events'""")
+                        )
+                    ).all()
+                )
+                for index in ("discovery_words", "discovery_title"):
+                    assert (
+                        "USING gin" in indexes[index] and "published" in indexes[index]
+                    )
+                    record_property(index, indexes[index])
+                assert "gin_trgm_ops" in indexes["discovery_title"]
+                assert "setweight" in indexes["discovery_words"]
+            # Compare the entire row multisets in memory without emitting private fields.
+            before = {}
+            for table in (
+                "users",
+                "institutions",
+                "institution_memberships",
+                "events",
+                "event_approval_requests",
+                "artists",
+                "genres",
+                "event_artists",
+                "event_schedules",
+                "event_media",
+            ):
+                rows = list(
+                    await conn.scalars(
+                        text(
+                            f"select md5(row_to_json(t)::text) from {table} t order by 1"
+                        )
+                    )
+                )
+                assert rows
+                before[table] = rows
+            return tables, before
+
+    await move("downgrade", "0008")
+    async with Session.begin() as db:
+        host = await db.get(Institution, tenants["schools"][0])
+        actors = (await db.scalars(select(User.id).order_by(User.id).limit(2))).all()
+        items, _ = await populate(db, host, *actors)
+        event = items[-1]
+        db.add(
+            Schedule(
+                event_id=event.id,
+                title="Opening",
+                venue_id=event.venue_id,
+                start_at=event.start_at,
+                end_at=event.end_at,
+                schedule_type="physical",
+                exclusive_venue_use=False,
+                display_order=0,
+                status="active",
+            )
+        )
+        db.add(
+            Media(
+                event_id=event.id,
+                uploaded_by=actors[0],
+                storage_key=uuid.uuid4().hex,
+                media_type="poster",
+                content_type="image/png",
+                checksum="0" * 64,
+                size_bytes=1,
+                display_order=0,
+            )
+        )
+    old, rows = await inventory("0008")
+    await move("upgrade", "0009")
+    new, after = await inventory("0009")
+    assert new - old == {
+        "saved_events",
+        "user_interests",
+        "artist_followers",
+        "institution_followers",
+    }
+    assert old <= new and after == rows
+    await move("downgrade", "0008")
+    assert await inventory("0008") == (old, rows)
+    await move("upgrade", "head")
+    assert await inventory("0009") == (new, rows)
+    await engine.dispose()
+    await migration(("check",))

@@ -1,0 +1,6 @@
+services:
+  frontend:
+    ports: ['127.0.0.1:3410:3000']
+  backend:
+    environment:
+      FRONTEND_URL: http://127.0.0.1:3410

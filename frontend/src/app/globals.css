@@ -1,34 +1,568 @@
 @import "tailwindcss";
-:root {color-scheme:light;}
-body {background:#fafafa;color:#171717;font-family:Arial,sans-serif;}
-main {max-width:960px;margin:0 auto;padding:2rem 1rem;}
-nav {display:flex;gap:1rem;flex-wrap:wrap;border-bottom:1px solid #ddd;padding:1rem;}
-h1 {font-size:1.75rem;font-weight:600;margin-bottom:1rem;}
-h2 {font-size:1.2rem;font-weight:600;margin:1rem 0;}
-a {text-decoration:underline;}
-form {display:grid;gap:1rem;max-width:480px;}
-label {display:grid;gap:.35rem;}
-input,select {border:1px solid #aaa;border-radius:6px;padding:.65rem;background:white;width:100%;}
-article {border:1px solid #ddd;border-radius:8px;padding:1rem;margin:1rem 0;background:white;}
-button {cursor:pointer;}
+:root {
+  color-scheme: light;
+}
+body {
+  background: #fafafa;
+  color: #171717;
+  font-family: Arial, sans-serif;
+}
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+nav {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #ddd;
+  padding: 1rem;
+}
+h1 {
+  font-size: 1.75rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin: 1rem 0;
+}
+a {
+  text-decoration: underline;
+}
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 480px;
+}
+label {
+  display: grid;
+  gap: 0.35rem;
+}
+input,
+select {
+  border: 1px solid #aaa;
+  border-radius: 6px;
+  padding: 0.65rem;
+  background: white;
+  width: 100%;
+}
+article {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1rem 0;
+  background: white;
+}
+button {
+  cursor: pointer;
+}
 
-.events {display:grid; gap:1rem; overflow-wrap:anywhere; line-height:1.55;}
-.events h1,.events h2,.events article{margin:0}
-.events form {max-width:100%}
-.events fieldset:not([hidden]),.event-actions{display:grid;gap:1rem;min-width:0}
-.events legend {font-weight:600;margin-bottom:.6rem}
-.events textarea{border:1px solid #aaa;border-radius:6px;padding:.65rem;background:white;width:100%}
-.event-toolbar,.event-checks,.event-checks label,.events .event-check {display:flex;align-items:center;flex-wrap:wrap;gap:.8rem}
-.events input[type=checkbox]{width:1.1rem;height:1.1rem}
-.event-toolbar a{font-weight:500}
-.event-grid,.event-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}
-.event-counts{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}
-.event-counts div{background:white;border:1px solid #ddd;border-radius:.5rem;padding:1rem}
-.event-counts dd{font-size:1.6rem;font-weight:600}
-.event-counts dt,.event-state{text-transform:capitalize}
-.event-facts{display:grid;grid-template-columns:minmax(6rem,1fr) 2fr;gap:.6rem}
-.event-facts dt,.event-state,.event-tags{font-weight:600}
-.events [role=alert]{color:#952a14}
-.events article{display:grid;gap:.45rem}
-.events [hidden]{display:none}
-.events button:disabled{cursor:default}
+.events {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.events h1,
+.events h2,
+.events article {
+  margin: 0;
+}
+.events form {
+  max-width: 100%;
+}
+.events fieldset:not([hidden]),
+.event-actions {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.events legend {
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+}
+.events textarea {
+  border: 1px solid #aaa;
+  border-radius: 6px;
+  padding: 0.65rem;
+  background: white;
+  width: 100%;
+}
+.event-toolbar,
+.event-checks,
+.event-checks label,
+.events .event-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.events input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.event-toolbar a {
+  font-weight: 500;
+}
+.event-grid,
+.event-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+.event-counts {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+.event-counts div {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+.event-counts dd {
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+.event-counts dt,
+.event-state {
+  text-transform: capitalize;
+}
+.event-facts {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) 2fr;
+  gap: 0.6rem;
+}
+.event-facts dt,
+.event-state,
+.event-tags {
+  font-weight: 600;
+}
+.events [role="alert"] {
+  color: #952a14;
+}
+.events article {
+  display: grid;
+  gap: 0.45rem;
+}
+.events [hidden] {
+  display: none;
+}
+.events button:disabled {
+  cursor: default;
+}
+
+/* Discovery shares the existing portal shell. */
+.site-nav {
+  align-items: center;
+  padding: 1rem max(4vw, 1rem);
+  background: #fff;
+  font-size: 0.92rem;
+  gap: clamp(0.65rem, 2vw, 1.6rem);
+}
+.site-nav a,
+.market a {
+  text-decoration: none;
+}
+.site-nav a:hover,
+.market a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.site-nav .home-link {
+  font-weight: 800;
+  font-size: 1.3rem;
+  letter-spacing: -0.055em;
+  margin-right: auto;
+}
+.site-nav details {
+  position: relative;
+}
+.site-nav summary {
+  cursor: pointer;
+}
+.site-nav details div {
+  position: absolute;
+  z-index: 9;
+  right: 0;
+  top: 2rem;
+  display: grid;
+  box-shadow: 0 10px 36px #10281e20;
+  gap: 1rem;
+  min-width: 13rem;
+  padding: 1.4rem;
+  border-radius: 1rem;
+  background: white;
+}
+main:has(.market) {
+  max-width: 1240px;
+  padding-top: 1.4rem;
+}
+.market {
+  font-family: Arial, sans-serif;
+  color: #192821;
+  line-height: 1.5;
+}
+.market-hero {
+  background: #112d29;
+  color: #fff;
+  padding: clamp(1rem, 4vw, 3.25rem);
+  border-radius: 1.6rem;
+  background-image: repeating-radial-gradient(
+    ellipse at 98% 0%,
+    transparent 0 22px,
+    #b4efaa18 23px 24px,
+    transparent 25px 32px
+  );
+}
+.market-hero > p,
+.market-body time {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.market-hero > p {
+  color: #ceff88;
+}
+.market h1 {
+  font-size: clamp(2rem, 5vw, 4rem);
+  letter-spacing: -0.055em;
+  line-height: 1.08;
+  margin: 0.6rem 0 1.6rem;
+}
+.market h2 {
+  font-size: 1.65rem;
+  letter-spacing: -0.04em;
+  margin: 2rem 0 1rem;
+}
+.market-search,
+.interest-form {
+  max-width: none;
+  margin-top: 1rem;
+}
+.market-bar {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 3fr auto auto;
+  align-items: center;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background: white;
+  color: #1e362f;
+  gap: 0.4rem;
+}
+.market-bar input {
+  border: none;
+  min-width: 0;
+}
+.market-bar > button:last-child {
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+}
+.market-query {
+  position: relative;
+  border-left: 1px solid #ddd;
+  min-width: 0;
+}
+.market-query ul {
+  position: absolute;
+  top: calc(100% + 10px);
+  box-shadow: 0 16px 28px #19322923;
+  background: #fff;
+  z-index: 5;
+  border-radius: 1rem;
+  padding: 0.5rem;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.market-query li a {
+  display: block;
+  padding: 0.7rem;
+}
+.market-query li a:hover {
+  background: #ebf4ed;
+}
+.market-action {
+  padding: 0.72rem 1.35rem;
+  border-radius: 0.7rem;
+  background: #d3fb82;
+  color: #172e23;
+  font-weight: bold;
+  justify-self: start;
+}
+.market-action:hover {
+  background: #b2eb59;
+}
+.market button:disabled {
+  opacity: 0.6;
+}
+.market-quick,
+.follow-row {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.8rem;
+  font-size: 0.91rem;
+  font-weight: 600;
+}
+.market-quick > * {
+  padding: 0.42rem 0.85rem;
+  border: 1px solid #79958960;
+  border-radius: 2rem;
+  white-space: nowrap;
+}
+.market-quick select {
+  width: auto;
+  color: #182d28;
+}
+.market-quick :is(button, a):hover,
+.market-quick [aria-current],
+.market-quick [aria-pressed="true"] {
+  color: #173328;
+  background: #d3fb82;
+}
+.market-hero .market-quick {
+  margin: 0;
+}
+.domain-list {
+  margin-top: 1.35rem;
+  flex-wrap: nowrap;
+  overflow: auto;
+  padding: 0.4rem 0;
+  scrollbar-width: thin;
+}
+.domain-list a {
+  background: #fff;
+}
+.market-fields:not([hidden]),
+.interest-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.8rem;
+  align-items: end;
+}
+.market-fields {
+  background: #fff;
+  color: #203d34;
+  padding: 1rem;
+  border-radius: 1rem;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+.market-fields label {
+  min-width: 0;
+}
+.market-fields button {
+  padding: 0.8rem;
+}
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.4rem;
+}
+.market-card {
+  padding: 0;
+  border: 1px solid #dfe8e3;
+  border-radius: 1.25rem;
+  overflow: hidden;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  transition: box-shadow 0.2s;
+}
+.market-card:hover {
+  box-shadow: 0 9px 32px #152f2614;
+}
+.market-art {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1.8;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  background: var(--base);
+  color: white;
+}
+.market-art:before {
+  content: "";
+  position: absolute;
+  inset: -35%;
+  background: repeating-radial-gradient(
+    ellipse at 75% 60%,
+    var(--accent) 0 7px,
+    transparent 8px 17px
+  );
+  transform: rotate(-32deg);
+  mask-image: linear-gradient(90deg, transparent 30%, black 85%);
+  z-index: -1;
+}
+.tone-0 {
+  --base: #47368b;
+  --accent: #af84ff;
+}
+.tone-1 {
+  --base: #a63228;
+  --accent: #ff9476;
+}
+.tone-2 {
+  --base: #135d58;
+  --accent: #8ac6ae;
+}
+.tone-3 {
+  --base: #302c40;
+  --accent: #cc99eb;
+}
+.tone-4 {
+  --base: #1a3880;
+  --accent: #699eff;
+}
+.tone-5 {
+  --base: #81411e;
+  --accent: #fdb578;
+}
+.market-art strong {
+  font-size: clamp(1.45rem, 2.5vw, 2.1rem);
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+  max-width: 90%;
+  padding: 1.4rem 1.4rem 2.4rem;
+  overflow-wrap: anywhere;
+}
+.market-art img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  object-fit: cover;
+}
+.market-art span {
+  position: absolute;
+  bottom: 0.8rem;
+  left: 1.25rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  border-radius: 2rem;
+  background: #121b22cc;
+  padding: 0.22rem 0.55rem;
+}
+.market-body {
+  padding: 1.3rem;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  color: #51645c;
+}
+.market-body h3 {
+  font-size: 1.27rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #112d29;
+  line-height: 1.22;
+  margin: 0.2rem 0;
+}
+.market-body time,
+.market-body > a,
+.market-body button {
+  color: #11634b;
+  font-weight: 600;
+}
+.market-body button {
+  margin-top: auto;
+  padding-top: 0.9rem;
+}
+.market-reason {
+  font-size: 0.84rem;
+  color: #433581;
+  margin-top: 0.5rem;
+}
+.interest-choices label {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 0.6rem;
+  padding: 0.7rem;
+}
+.interest-choices label:has(:checked) {
+  background: #eaffc4;
+  border-color: #7e9e40;
+}
+.interest-choices input {
+  width: 1rem;
+}
+.follow-row {
+  justify-content: space-between;
+}
+@media (max-width: 880px) {
+  .market-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .site-nav {
+    font-size: 0.8rem;
+    gap: 0.65rem;
+    justify-content: center;
+  }
+  .market-grid {
+    grid-template-columns: 1fr;
+  }
+  .market-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .market-query {
+    grid-column: 1/-1;
+    grid-row: 1;
+    border: 0;
+    border-bottom: 1px solid #eee;
+  }
+  .market-bar button:last-child {
+    grid-column: 1/-1;
+    background: #f0f6f3;
+    border-radius: 0.6rem;
+  }
+  .market-fields:not([hidden]) {
+    grid-template-columns: 1fr;
+    max-height: 62dvh;
+    overflow: auto;
+    box-shadow: 0 12px 18px #0002;
+  }
+  .market-quick {
+    font-size: 0.8rem;
+  }
+  .market-quick > * {
+    padding: 0.55rem 0.7rem;
+  }
+  .market-hero {
+    border-radius: 1rem;
+  }
+}
+
+.market-domain {
+  border-top: 2px solid #21624f;
+  padding: 1.1rem 0;
+}
+.market-domain h3 {
+  font-weight: 700;
+  font-size: 1.16rem;
+}
+.market-domain div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  color: #456055;
+  font-size: 0.86rem;
+}
+.market-domain .domain-pick {
+  display: block;
+  color: #12634a;
+  margin: 0.55rem 0;
+}

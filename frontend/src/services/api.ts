@@ -25,5 +25,10 @@ export async function api<T=Record<string,unknown>>(path:string,method='GET',bod
  const data=await response.json().catch(()=>null);
  if(!response.ok)throw new ApiError(response.status,data?.error?.message||'Request failed. Please try again.');
  if(data===null)throw new ApiError(502,'Invalid server response. Please try again.');
+ if(method==='POST'&&['/auth/login','/auth/logout','/users/me/change-password','/users/me/deactivate'].includes(path)&&typeof BroadcastChannel==='function'){
+  const channel=new BroadcastChannel('campus-account-change');
+  channel.postMessage('changed');
+  channel.close();
+ }
  return data as T;
 }

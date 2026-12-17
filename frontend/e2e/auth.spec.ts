@@ -88,7 +88,8 @@ test('E2E-01 complete student journey with independent administrator approval',a
   const select=adminPage.getByRole('combobox',{name:'Institution',exact:true});
   await expect(select.locator('option')).toHaveCount(2);
   await select.selectOption({index:1});
-  const member=adminPage.locator('article').filter({hasText:user.id});
+  const member=adminPage.locator(`article[data-user-id="${user.id}"]`);
+  await expect(member).toContainText(user.first_name+' '+user.last_name);
   await member.getByRole('button',{name:'Approve',exact:true}).click();
   await expect(member).toContainText('active');
  }finally{await admin.close();}

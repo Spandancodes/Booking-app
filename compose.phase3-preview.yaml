@@ -1,0 +1,13 @@
+# Only combine with the isolated test file. The browser runs inside this network.
+services:
+  backend:
+    environment:
+      PHASE3_PREVIEW: '1'
+    volumes:
+      - ./.artifacts/phase-3-preview/reports:/artifacts
+  e2e:
+    environment:
+      PHASE3_GALLERY: '1'
+    volumes:
+      - ./.artifacts/phase-3-preview:/gallery
+      - ./.artifacts/phase-3-preview/reports:/artifacts

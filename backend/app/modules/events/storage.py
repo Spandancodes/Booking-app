@@ -7,7 +7,6 @@ from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
-from PIL import Image, ImageOps
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
@@ -59,6 +58,8 @@ class Local:
 
 
 def validate(data, kind, mime, name):
+    from PIL import Image, ImageOps
+
     if (
         not 0 < len(data) <= LIMIT
         or not name

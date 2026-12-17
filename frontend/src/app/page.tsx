@@ -1,2 +1,9 @@
-import Link from 'next/link';
-export default function Home(){return <><h1>Your campus account</h1><p>A private place to manage your school and college memberships.</p><p className="mt-6 flex gap-6"><Link href="/register">Create account</Link><Link href="/login">Sign in</Link><Link href="/institutions/register">Register an institution</Link></p></>;}
+import { Suspense } from "react";
+import { Market } from "@/features/discovery/market";
+export default function Home() {
+  return (
+    <Suspense fallback={<h1>Explore campus events</h1>}>
+      <Market />
+    </Suspense>
+  );
+}

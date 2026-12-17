@@ -7,9 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'.artifacts'
-OUT.mkdir(exist_ok=True)
-COMPOSE=['docker','compose','-p','campus-acceptance','-f',str(ROOT/'compose.test.yaml')]
+OUT=ROOT/'.artifacts'/'phase-3'/'acceptance'
+OUT.mkdir(parents=True,exist_ok=True)
+import uuid
+os.environ["PHASE3_PROJECT"]="campus-phase3-"+uuid.uuid4().hex
+COMPOSE=['docker','compose','-p',os.environ['PHASE3_PROJECT'],'-f',str(ROOT/'compose.test.yaml')]
 RESULTS=[]
 
 def redact(value):
@@ -50,6 +52,9 @@ def backend(category):
         '--junitxml=/artifacts/backend-'+category+'.xml','--tb=short','--assert=plain','--show-capture=no']
     return stage('backend-'+category,command)
 
+if not stage('compose-isolation',[sys.executable,str(ROOT/'scripts/check-phase3-isolation.py'),os.environ['PHASE3_PROJECT']]):
+    sys.exit(1)
+
 if not stage('docker-preflight',['docker','info','--format','{{.ServerVersion}}']):
     RESULTS[-1]['status']='blocked'
     (OUT/'summary.json').write_text(json.dumps(RESULTS,indent=2))
@@ -59,15 +64,6 @@ try:
     if not stage('compose-config',COMPOSE+['config','--quiet']): sys.exit(1)
     if args.category:
         sys.exit(0 if backend(args.category) else 1)
-    # Start fresh, but remove only this fixed project's labeled test volume.
-    if not stage('clean-test-project',COMPOSE+['down','--remove-orphans']): sys.exit(1)
-    for volume in ('campus-acceptance_postgres_test_data','campus-acceptance_media_test_data'):
-        inspect=subprocess.run(['docker','volume','inspect',volume],capture_output=True,text=True)
-        if inspect.returncode==0:
-            labels=json.loads(inspect.stdout)[0].get('Labels') or {}
-            if labels.get('com.docker.compose.project')!='campus-acceptance':
-                raise RuntimeError('Refusing to remove a volume without the isolated project label')
-            if not stage('clean-test-volume' if 'postgres' in volume else 'clean-media-volume',['docker','volume','rm',volume]): sys.exit(1)
     # Reset accumulated coverage, not application data.
     for file in OUT.glob('.coverage*'): file.unlink()
     backend('unit')
@@ -114,7 +110,5 @@ try:
 finally:
     if not args.keep:
         stage('test-cleanup',COMPOSE+['down','--remove-orphans'])
-        # Named volume intentionally survives a debugging run; next full run validates
-        # its label and removes ONLY this test volume before the fresh-start check.
 # Do not collapse blocked, failed or unexecuted tests into a successful suite.
 sys.exit(0 if RESULTS and all(r['status']=='passed' for r in RESULTS) else 1)

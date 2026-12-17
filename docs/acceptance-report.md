@@ -1,5 +1,53 @@
 # Development acceptance evidence
 
+## Phase 3 • 17 December 2026
+
+**Phase 3 remains unaccepted.** 212 of 432 distinct tests passed locally. The standalone acceptance command stopped at Docker preflight. No PostgreSQL or browser journeys ran.
+
+### Regression comparison
+
+| Category | Phase 2E | Added | Total | Passed | Failed | Skipped | Unexecuted |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Backend unit | 104 | 48 | 152 | 152 | 0 | 0 | 0 |
+| API | 27 | 6 | 33 | 0 | 0 | 0 | 33 |
+| Concurrency | 31 | 3 | 34 | 0 | 0 | 0 | 34 |
+| Database | 9 | 0 | 9 | 0 | 0 | 0 | 9 |
+| Migration | 5 | 1 | 6 | 0 | 0 | 0 | 6 |
+| Security | 75 | 18 | 93 | 0 | 0 | 0 | 93 |
+| Storage | 7 | 0 | 7 | 0 | 0 | 0 | 7 |
+| Frontend | 48 | 12 | 60 | 60 | 0 | 0 | 0 |
+| Playwright | 25 | 13 | 38 | 0 | 0 | 0 | 38 |
+| Total | 331 | 101 | 432 | 212 | 0 | 0 | 220 |
+
+The initial 408 cases grew by eight unit and sixteen database-backed cases. Comparing name multisets from pytest collection (334), Vitest XML (60) and Playwright listing (38) against scripts/phase2e-inventory.json found zero missing baseline entries in every group. This establishes presence only. The old 35 successful stages remain historical. See `.artifacts/phase-3/recheck.HzslvC/inventory.json` and `.artifacts/phase-3/acceptance/summary.json`. Repeats count once.
+
+### Implementation
+
+The new backend package app/modules/discovery contains filters, relationship metadata, SQL retrieval, ranking, explanations and public and private routes. [API contracts](api-design.md) cover search, suggestions, approved institutions, nearby requests, saved events, interests, follows and reset. Categories, artist and genre catalog endpoints are reused. [Search](search-architecture.md) combines weighted full text, prefix queries, pg_trgm and a live approval-scoped relational projection. [Recommendations](recommendation-engine.md) use declared interests and follows, time, category diversity and seven-day thresholded saves.
+
+Revision 0009 adds saved_events, user_interests, artist_followers and institution_followers, two partial GIN indexes and pg_trgm. Static Alembic inspection found a single 0009 head and SQLAlchemy metadata contains 37 application tables, up from 33. A migrated database should have 38 tables including tracking. This was not checked on a running server. Revisions 0001–0008 and test.py are unchanged.
+
+The consumer homepage at / supports filters, collections, optional location and category URLs. New pages include /saved, /preferences and /institutions/[id]. Artist profiles link to related events and genres. Cards use the public media route and category artwork fallback. Account changes include role-aware navigation, authorized member names and roles, current session indication, clearer password errors, conditional verification fields and onboarding prompts. Host city approximates event city. Education filters describe the event layer only. Featured festivals use posters and publication recency.
+
+### Environment and execution
+
+- Both full attempts with `./scripts/test-acceptance.sh` exited 1. Compose isolation passed. Docker client 29.7.2 and Compose v5.3.1 resolved desktop-linux without overrides. The user-owned socket exists but access was denied, including container and volume inventory. The desktop control tool also denied Docker Desktop access. Engine health, live projects, port ownership, volume mapping and startup are unknown. The host reports 10 logical CPUs and 16 GiB RAM. Container allocations are unknown.
+- The standalone configuration targets PostgreSQL 17, campus_phase3_unit_test and campus_phase3_test, with unique project resources for media and mail. Preview overlays validated. Native PostgreSQL 18.4 initialization failed at shmget with operation not permitted. Local listening sockets were also denied. No test process migrated or cleaned an existing service. No Mailpit, hot reload, storage, recovery or persistence check ran.
+- Migration 0009 compiled offline in both directions with four creates, four drops and six new indexes on upgrade. The [round-trip test](../backend/tests/test_migrations.py) compares preserved data across revisions, including media metadata. Fresh installation, upgrade, digest comparison, downgrade, actual table inventory, extension and index presence, and schema parity all await PostgreSQL.
+- Python collection originally failed on missing SMTP and image dependencies. Deferring imports until use allowed full collection. The repeated native run passed 145 unit cases on Python 3.14 and seven file tests with compatible Pillow on 3.12. The complete service still requires its declared dependencies. No new backend coverage was measured. The historical branch figure was 35.21%.
+- Frontend lint, typecheck, production build and repeat Vitest passed. Configured branch coverage was 62.09% (688/1108). Registry DNS blocked npm audits and Python package retrieval. pip-audit was unavailable. These are unresolved checks.
+- A supplemental in-process ASGI probe verified anonymous denials, invalid limits and query lengths, no-store headers and 404 responses on all 11 discovery operations under a simulated production setting. See guards.log in the recheck directory. The probe is outside the inventory. [Live security checks](discovery-security.md), especially age assurance, media and revocation, remain mandatory.
+
+### Engineering findings and next evidence
+
+The previous changes isolated cleanup, corrected database targeting, disambiguated description fields, fixed an effect-based lint error, updated the approval locator and suppressed excursion logistics. This pass corrected combined city and weekend parsing, added acronym and city spelling support and covered repeated category filters. The parser previously treated “this weekend” as part of the city. The stronger unit assertions passed. Actual ranking and database filter behavior remain unknown.
+
+[Relevance](search-relevance.md) now includes 33 predeclared queries across 18 records alongside the earlier 19-query check. [Six personas](recommendation-engine.md) test personalization and cold start. Neither experiment ran. No precision, recall, MRR, NDCG, persona order, domain bias or live context result is available. [Performance](discovery-performance.md) defines eleven workloads at 1,000 and 10,000 events. Plans, latency, throughput, errors, SQL counts, CPU, memory and connection usage remain unmeasured. No query optimization is claimed.
+
+After a successful isolated acceptance run, use `./scripts/phase3-preview.sh`. The configured address http://127.0.0.1:3410/ is unverified. The preview is not running from this session. No browser was available for a live walkthrough. No screenshots or gallery were produced. The intended output is `.artifacts/phase-3-preview/index.html`. [Lab 7](phase-3-engineering-walkthrough.md) describes test-only access and capture. Component tests exercised loading, empty and error states, filters, suggestions and account changes. Keyboard behavior, actual card layouts, role navigation, visual balance and mobile usability still require browser review. Branding was left unchanged. Production discovery remains disabled.
+
+## Earlier milestones
+
 | Milestone | Report | Evidence |
 |---|---|---|
 | Phase 2D | [Engineering hardening](phase-2d-acceptance.md) | 297 distinct passing cases, all 291 previous cases retained, 36 recorded stages including the stack resume check |

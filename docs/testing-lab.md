@@ -1594,3 +1594,7 @@ Run ./scripts/test-acceptance.sh --category migration. Inspect test_approval_mig
 ## 37. Follow a browser failure
 
 Run ./scripts/test-acceptance.sh for complete isolated execution. Look at the stage list in .artifacts/summary.json before reading logs. A stale log from an earlier run is possible until a stage finishes. For ENT-E2E-01 inspect the last successful artist search, then check whether the locator matched the rendered combobox. For ENT-E2E-03 compare the current URL with the URL the reviewer opened. Prefer waiting for a specific route to sleeping. Review the named tests and public projection in the [walkthrough](entertainment-engineering-walkthrough.md).
+
+## Phase 3 execution
+
+Follow the [discovery laboratory](phase-3-engineering-walkthrough.md). The entrypoint is `./scripts/test-acceptance.sh`. The current isolated stack uses a random campus-phase3 project with its own databases, Mailpit and media. The old shared acceptance project must never be used for Phase 3. Use `.artifacts/phase-3/acceptance/summary.json` to distinguish passed, failed and blocked stages. Historical commands and earlier reports describe their original runs only.

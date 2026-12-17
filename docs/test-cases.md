@@ -160,3 +160,15 @@ The [hardening matrix](phase-2d-acceptance.md) explains the six additional 2D ca
 | ENT-E2E-04 | Publication | Replacement performer requires revision and a new decision |
 | ENT-E2E-05 | Authorization | Foreign administrator cannot read another organizer's draft lineup, see their editable profile or enter platform review |
 | ENT-E2E-06 | Audience | Unknown age cannot open adult-only content. An all-ages DJ event remains visible. |
+
+## Phase 3 traceability
+
+| Source | Cases | Principal assertions |
+|---|---:|---|
+| backend/tests/unit/test_discovery.py | 48 | Input normalization, date boundaries, timezone, invalid requests, typed binds, redaction, authentication and production gate |
+| backend/tests/test_discovery_api.py | 27 | Cross-domain retrieval, proximity, pagination, artist and parent restrictions, saved edges, concurrent interest replacement, lifecycle changes, topics and trending threshold |
+| backend/tests/test_migrations.py | 1 new | Upgrade, preservation digests, indexes, downgrade and return to head |
+| frontend/src/features/discovery/market.test.tsx | 12 | Debounce, suggestions, card content, URL state, filters, paging, loading, empty/error states, preferences, isolation and navigation |
+| frontend/e2e/events.spec.ts | 13 | DISCOVERY-E2E-01–05 search, 06–09 personalization, 10 lifecycle, 11 restrictions, 12 account switch, 13 mobile |
+
+The existing migration preservation case now checks both the 34-table snapshot including tracking at 0008 and the 38-table snapshot at head. The existing authentication approval journey checks the member name while locating the same account by ID. [Execution status](acceptance-report.md) is recorded separately.

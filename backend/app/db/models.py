@@ -8,3 +8,4 @@ from app.modules.events.configuration import Assignment, Schedule
 from app.modules.events.configuration import Eligibility, Allowed, Invitation
 from app.modules.events.configuration import Media
 from app.modules.artists.models import Artist,Genre,ArtistGenre
+from app.modules.discovery import models as discovery_models

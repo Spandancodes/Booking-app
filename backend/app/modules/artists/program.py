@@ -349,7 +349,11 @@ async def remove(
 
 
 async def audience(db, e):
-    data = dict(config=e.program_config, lineup=[], sets=[])
+    config = e.program_config
+    if config.get("kind") == "excursion":
+        # Approval of an itinerary does not authorize publishing transport or supervision details.
+        config = {**config, "details": {}}
+    data = dict(config=config, lineup=[], sets=[])
     links = {}
     for b in await db.scalars(
         select(Billing)

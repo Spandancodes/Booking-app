@@ -11,6 +11,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare writable reports for unprivileged test containers
-        run: mkdir -p .artifacts && chmod 1777 .artifacts
+        run: mkdir -p .artifacts/phase-3/acceptance && chmod 1777 .artifacts/phase-3/acceptance
       - name: Run checks, Docker integration and Chromium twice
         run: ./scripts/test-acceptance.sh

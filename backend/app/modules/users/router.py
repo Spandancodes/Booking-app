@@ -1,11 +1,12 @@
 import uuid
 from starlette.concurrency import run_in_threadpool
-from fastapi import APIRouter,Depends,HTTPException
+from fastapi import Request,APIRouter,Depends,HTTPException
 from pydantic import Field
 from sqlalchemy import select,update
 from app.db.session import session
 from app.db.models import User,Membership,MembershipRole,Role,RefreshToken
-from app.dependencies.auth import current
+from app.dependencies.auth import current,is_platform
+from app.db.models import Institution
 from app.modules.auth.schemas import Input,Change
 from app.modules.auth.service import revoke,lock_user
 from app.core.security import hasher,verify,now
@@ -17,7 +18,8 @@ class Profile(Input):
 def public(user):
     return {key:getattr(user,key) for key in ("id","first_name","last_name","email","phone","email_verified_at")}
 @router.get("/me")
-async def me(user=Depends(current)): return public(user)
+async def me(user=Depends(current),db=Depends(session, scope="function")):
+    return {**public(user), "platform_admin":await is_platform(db,user)}
 @router.patch("/me")
 async def edit(body:Profile,user=Depends(current)):
     for key,value in body.model_dump().items(): setattr(user,key,value)
@@ -31,16 +33,21 @@ async def change(body:Change,user=Depends(current),db=Depends(session, scope="fu
     return {"message":"Password changed. Sign in again."}
 @router.get("/me/memberships")
 async def memberships(user=Depends(current),db=Depends(session, scope="function")):
-    rows=(await db.scalars(select(Membership).where(Membership.user_id==user.id))).all()
-    result=[]
-    for row in rows:
-        roles=(await db.scalars(select(Role.name).join(MembershipRole).where(MembershipRole.membership_id==row.id))).all()
-        result.append({"id":row.id,"institution_id":row.institution_id,"status":row.status,"roles":roles})
-    return result
+    rows=await db.execute(select(Membership,Institution.name,Role.name)
+        .join(Institution,Membership.institution_id==Institution.id)
+        .outerjoin(MembershipRole,MembershipRole.membership_id==Membership.id)
+        .outerjoin(Role,Role.id==MembershipRole.role_id)
+        .where(Membership.user_id==user.id).order_by(Institution.name,Role.name))
+    result={}
+    for row,name,role in rows:
+        info=result.setdefault(row.id,{"institution_name":name,"id":row.id,"institution_id":row.institution_id,"status":row.status,"roles":[]})
+        if role: info["roles"].append(role)
+    return list(result.values())
 @router.get("/me/sessions")
-async def sessions(user=Depends(current),db=Depends(session, scope="function")):
+async def sessions(request:Request,user=Depends(current),db=Depends(session, scope="function")):
     rows=(await db.scalars(select(RefreshToken).where(RefreshToken.user_id==user.id,RefreshToken.revoked_at.is_(None),RefreshToken.consumed_at.is_(None),RefreshToken.expires_at>now()))).all()
-    return [{"id":r.id,"created_at":r.created_at,"expires_at":r.expires_at} for r in rows]
+    sid=request.state.session_id
+    return [{"current":r.id==sid,"id":r.id,"created_at":r.created_at,"expires_at":r.expires_at} for r in rows]
 @router.delete("/me/sessions/{id}")
 async def remove(id:uuid.UUID,user=Depends(current),db=Depends(session, scope="function")):
     row=await db.get(RefreshToken,id)

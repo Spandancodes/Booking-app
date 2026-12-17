@@ -76,3 +76,5 @@ from app.modules.artists import router as artists
 app.include_router(artists.router,prefix="/api/v1")
 from app.modules.artists import program
 app.include_router(program.router,prefix="/api/v1")
+from app.modules.discovery.router import router as discovery_router
+app.include_router(discovery_router,prefix="/api/v1")

@@ -16,12 +16,12 @@ from app.db.models import Category, User, Institution
 from app.modules.events.public import discovery
 from app.modules.events.schemas import PublicFilters
 
-async def fixtures():
+async def fixtures(count=600):
     if settings().app_env != "test":
         raise RuntimeError("Test environment required")
     require_test_database(settings().database_url)
     async with Session.begin() as db:
-        assert await db.scalar(text("SELECT current_database()"))=="campus_test"
+        if await db.scalar(text("SELECT current_database()"))!="campus_phase3_test": raise RuntimeError("Expected Phase 3")
         host=await db.scalar(select(Institution.id).where(Institution.slug=="acceptance-college"))
         creator=await db.scalar(select(User.id).where(User.email=="producer@example.org"))
         reviewer=await db.scalar(select(User.id).where(User.email=="reviewer@example.org"))
@@ -35,8 +35,8 @@ async def fixtures():
           repeat('Fictional student showcase. ',12),'A campus showcase','online',
           CASE WHEN g%5=4 THEN 'private' ELSE 'public' END,'published',
           now()+(1+g/10)*interval '1 day',now()+(2+g/10)*interval '1 day',4,now()
-          FROM generate_series(0,599) g
-        """),dict(host=host,creator=creator,tag=tag))
+          FROM generate_series(0,cast(:count as integer)-1) g
+        """),dict(host=host,creator=creator,tag=tag,count=count))
         root=await db.scalar(text("SELECT id FROM events WHERE slug=:slug"),dict(slug=tag+'0'))
         await db.execute(text("UPDATE events SET parent_event_id=:root WHERE slug=ANY(:slugs)"),
                          dict(root=root,slugs=[tag+str(i) for i in range(1,10)]))
@@ -123,6 +123,8 @@ async def main():
                      paths={k:percentiles(v) for k,v in samples.items()})
             print(row)
             rows.append(row)
+        from scripts.discovery_benchmark import measure
+        await measure(client,cat,fixtures,counters)
     Path('/artifacts/benchmark.json').write_text(json.dumps(rows,indent=2))
     await engine.dispose()
     assert not any(r['errors'] for r in rows)

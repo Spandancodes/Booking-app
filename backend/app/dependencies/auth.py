@@ -12,6 +12,7 @@ async def current(request: Request, db=Depends(session, scope="function")):
         token=await db.get(RefreshToken, uuid.UUID(claims["sid"]))
         user=await db.get(User, uuid.UUID(claims["sub"]))
         if not token or token.revoked_at or token.expires_at<=now() or not user or token.user_id!=user.id or user.status!="active": raise ValueError()
+        request.state.session_id=token.id
         return user
     except (jwt.PyJWTError, ValueError, KeyError):
         raise HTTPException(401,"Authentication required")

@@ -1,4 +1,5 @@
 import "./diagnostics";
+import { captureGallery } from "./phase3-gallery";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { login, emailToken } from "./helpers";
@@ -481,13 +482,11 @@ async function performer(page: Page, image = false) {
   const profile = owner.getByRole("article").filter({ hasText: name });
   await expect(profile).toContainText("pending");
   if (image) {
-    await profile
-      .getByLabel("Portrait")
-      .setInputFiles({
-        name: "artist.png",
-        mimeType: "image/png",
-        buffer: await owner.locator("h1").screenshot(),
-      });
+    await profile.getByLabel("Portrait").setInputFiles({
+      name: "artist.png",
+      mimeType: "image/png",
+      buffer: await owner.locator("h1").screenshot(),
+    });
     const uploaded = owner.waitForResponse(
       (r) =>
         r.url().includes("/image?version=") && r.request().method() === "POST",
@@ -511,7 +510,7 @@ async function lineup(page: Page) {
 async function addArtist(page: Page, name: string, role = "headliner") {
   await page.getByLabel("Search verified artists").fill(name);
   await page
-    .getByRole("combobox", { name:"Performer", exact: true })
+    .getByRole("combobox", { name: "Performer", exact: true })
     .selectOption({ label: name });
   await page.getByLabel("Billing role").last().selectOption(role);
   await page.getByLabel("Announcement").last().selectOption("announced");
@@ -612,7 +611,7 @@ test("ENT-E2E-02 festival stages, multiple days and conflict recovery", async ({
     support = await performer(page);
   const title = await create(page, "public", true, "Cultural festivals");
   await configure(page);
-  for (const t of [title+" Dance tent", title+" Choir"]) {
+  for (const t of [title + " Dance tent", title + " Choir"]) {
     await page.getByLabel("Sub-event title").fill(t);
     await button(page, "Create sub-event").click();
     await expect(
@@ -655,7 +654,8 @@ test("ENT-E2E-03 shared artist cannot be booked twice", async ({ page }) => {
   await slot(page, "Later", "04T10:30", "04T11:00");
   await back(page);
   const admin = await actor(page, "reviewer");
-  await admin.goto(page.url()); await lineup(admin);
+  await admin.goto(page.url());
+  await lineup(admin);
   await addArtist(admin, name);
   await stage(admin, "Second");
   await assign(admin, name, "Clash", "Second", true);
@@ -728,5 +728,188 @@ test("ENT-E2E-06 adult-only content stays hidden, all ages festival remains visi
       );
       await expect(visitor.locator("main")).not.toContainText(title);
     } else await openPublic(page, title);
+  }
+});
+
+// Share the existing in-memory role sessions. Nothing is exported to storage.
+const pulse = "Pulse · College DJ night";
+async function discover(page: Page, q = "", city = "") {
+  const student = await actor(page, "visitor");
+  await student.goto("/");
+  await expect(student.locator(".market-card").first()).toBeVisible();
+  if (q || city) {
+    await student.getByLabel("Search events").fill(q);
+    await student.getByLabel("Host city").fill(city);
+    await button(student, "Search").click();
+    await expect(student).toHaveURL(/\?/);
+  }
+  return student;
+}
+function findEvent(page: Page, title: string) {
+  return page
+    .locator(".market-card")
+    .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
+    .first();
+}
+async function preview(page: Page, name: string) {
+  if (process.env.PHASE3_GALLERY !== "1") return;
+  if (
+    !/^\/(\?|$|artists\/|saved|institutions\/)/.test(
+      new URL(page.url()).pathname,
+    )
+  )
+    throw Error("Not a preview route");
+  await page.screenshot({ path: "/gallery/" + name + ".png", fullPage: true });
+}
+test("DISCOVERY-E2E-01 city and approved DJ detail", async ({ page }) => {
+  const student = await discover(page, "DJ night", "Pune");
+  const card = findEvent(student, pulse);
+  await expect(card).toContainText("Nova Tide");
+  await preview(student, "city-search");
+  await card.getByRole("link", { name: pulse }).click();
+  await expect(student.getByRole("heading", { name: pulse })).toBeVisible();
+});
+test("DISCOVERY-E2E-02 committee", async ({ page }) => {
+  const student = await discover(page, "United Nations Security Council");
+  await expect(findEvent(student, "Meridian MUN")).toBeVisible();
+  await preview(student, "mun");
+});
+test("DISCOVERY-E2E-03 competition tracks", async ({ page }) => {
+  const student = await discover(page, "Robotics");
+  await expect(findEvent(student, "Circuit Sprint")).toBeVisible();
+  await preview(student, "tracks");
+});
+test("DISCOVERY-E2E-04 sport, date and location", async ({ page }) => {
+  const student = await discover(page);
+  await preview(student, "home");
+  await button(student, "Filters").click();
+  await student.getByLabel("Host city").fill("Pune");
+  await student
+    .getByLabel("From", { exact: true })
+    .fill(new Date().toISOString().slice(0, 10));
+  await student
+    .getByLabel("Category", { exact: true })
+    .selectOption({ label: "Sports tournaments" });
+  await button(student, "Apply filters").click();
+  await expect(findEvent(student, "Varsity Cup")).toBeVisible();
+  await preview(student, "sports");
+  await student.getByRole("link", { name: "Marathons", exact: true }).click();
+  await expect(findEvent(student, "City Run")).toBeVisible();
+  await preview(student, "category");
+});
+test("DISCOVERY-E2E-05 misspelling", async ({ page }) => {
+  await expect(
+    findEvent(await discover(page, "hackthon"), "Circuit Sprint"),
+  ).toBeVisible();
+});
+async function savePulse(page: Page) {
+  const student = await discover(page, "College DJ night", "Pune");
+  const card = findEvent(student, pulse);
+  await expect(card).toBeVisible();
+  if (await card.getByText("Save event", { exact: true }).count())
+    await card.getByText("Save event", { exact: true }).click();
+  await expect(card.getByText("Remove from saved")).toBeVisible();
+  await student.goto("/saved");
+  await expect(findEvent(student, pulse)).toBeVisible();
+  return student;
+}
+test("DISCOVERY-E2E-06 save and retrieve", async ({ page }) => {
+  const student = await savePulse(page);
+  await preview(student, "saved");
+  await findEvent(student, pulse).getByText("Remove from saved").click();
+  await expect(findEvent(student, pulse)).toHaveCount(0);
+});
+test("DISCOVERY-E2E-07 interest explanations", async ({ page }) => {
+  const student = await actor(page, "visitor");
+  await student.goto("/preferences");
+  await student.getByLabel("Hackathons", { exact: true }).check();
+  await button(student, "Save interests").click();
+  await student.getByText("See recommendations").click();
+  await expect(findEvent(student, "Circuit Sprint")).toContainText(
+    "Matches your interest in Hackathons",
+  );
+  await preview(student, "picks");
+});
+test("DISCOVERY-E2E-08 artist follow and upcoming appearance", async ({
+  page,
+}) => {
+  const student = await actor(page, "visitor");
+  await student.goto("/artists/nova-tide");
+  const control = student.getByRole("button", { name: /follow artist/i });
+  await expect(control).toBeEnabled();
+  if ((await control.textContent()) === "Follow artist") await control.click();
+  await expect(button(student, "Unfollow artist")).toBeVisible();
+  await expect(
+    student.getByRole("link", { name: pulse, exact: true }),
+  ).toBeVisible();
+  await preview(student, "artist");
+});
+test("DISCOVERY-E2E-09 followed host", async ({ page }) => {
+  const student = await discover(page, "Data Lab");
+  await findEvent(student, "Data Lab").getByText("River College").click();
+  const control = student.getByRole("button", { name: /follow institution/i });
+  await expect(control).toBeEnabled();
+  if ((await control.textContent()) === "Follow institution")
+    await control.click();
+  await expect(button(student, "Unfollow institution")).toBeVisible();
+  await expect(findEvent(student, "Varsity Cup")).toBeVisible();
+  await preview(student, "institution");
+});
+test("DISCOVERY-E2E-10 publication and removal", async ({ page }) => {
+  const title = await publish(page);
+  const student = await discover(page, title);
+  await expect(findEvent(student, title)).toBeVisible();
+  await page.getByLabel("Cancellation reason").fill("Venue closure");
+  await button(page, "Cancel event").click();
+  await state(page, "cancelled");
+  await student.reload();
+  await expect(
+    student
+      .locator(".market-card")
+      .first()
+      .or(student.getByText(/No events found/))
+      .first(),
+  ).toBeVisible();
+  await expect(findEvent(student, title)).toHaveCount(0);
+});
+test("DISCOVERY-E2E-11 restricted event is excluded", async ({ page }) => {
+  const student = await discover(page);
+  for (const path of ["search", "suggestions", "me/search"]) {
+    const response = await student.request.get(
+      "/api/v1/discovery/" + path + "?q=Secret%20rehearsal&sort=recommended",
+    );
+    expect(response.ok()).toBeTruthy();
+    expect(await response.text()).not.toContain("Secret rehearsal");
+  }
+});
+test("DISCOVERY-E2E-12 saved results isolated on account switch", async ({
+  page,
+}) => {
+  const student = await savePulse(page);
+  await student.context().clearCookies();
+  await student.context().addCookies(sessions.get("partner")!.cookies);
+  await student.reload();
+  await expect(student.getByText(/No events found/)).toBeVisible();
+  await expect(findEvent(student, pulse)).toHaveCount(0);
+  await preview(student, "switched");
+});
+test("DISCOVERY-E2E-13 mobile filters", async ({ page }) => {
+  const student = await actor(page, "visitor");
+  await student.setViewportSize({ width: 390, height: 844 });
+  await student.goto("/");
+  await student.getByLabel("Search events").fill("Python");
+  await button(student, "Filters").click();
+  await student
+    .getByLabel("Category", { exact: true })
+    .selectOption({ label: "Workshops" });
+  await button(student, "Apply filters").click();
+  await expect(findEvent(student, "Data Lab")).toBeVisible();
+  expect(
+    await student.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await preview(student, "mobile");
+  if (process.env.PHASE3_GALLERY === "1") {
+    test.setTimeout(300000);
+    await captureGallery(page, student, await actor(page, "producer"));
   }
 });

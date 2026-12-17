@@ -1,13 +1,13 @@
 import uuid
 from datetime import timedelta
 from email.message import EmailMessage
-import aiosmtplib
 from sqlalchemy import update, select
 from fastapi import HTTPException
 from app.core.config import settings
 from app.core.security import opaque,digest,now,access
 from app.db.models import RefreshToken, User
 async def send_token(db,user,model,path):
+    import aiosmtplib
     raw=opaque()
     db.add(model(user_id=user.id, token_hash=digest(raw),expires_at=now()+timedelta(hours=1)))
     msg=EmailMessage()

@@ -3,7 +3,6 @@ from email.message import EmailMessage
 from typing import Annotated, Literal
 from uuid import UUID
 
-import aiosmtplib
 from fastapi import APIRouter, HTTPException
 from pydantic import EmailStr, Field
 from sqlalchemy import delete, select
@@ -372,6 +371,8 @@ async def issue(event_id: UUID, body: Issue, user: Actor, db: DB):
         f"Sign in first, then open {cfg.frontend_url}/invitation#token={raw} and confirm.",
         cte="base64",
     )
+    import aiosmtplib
+
     try:
         await aiosmtplib.send(
             msg,
