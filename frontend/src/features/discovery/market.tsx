@@ -144,7 +144,11 @@ function QueryBox({ params }: { params: URLSearchParams }) {
           toggle(true);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") toggle(false);
+          if (e.key === "Escape" && open && term === value.trim() && suggestions.data?.length) {
+            // Dismiss the suggestions before Chromium clears the search field.
+            e.preventDefault();
+            toggle(false);
+          }
         }}
       />
       {open && term === value.trim() && !!suggestions.data?.length && (

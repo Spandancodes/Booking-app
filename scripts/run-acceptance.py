@@ -20,6 +20,7 @@ def redact(value):
     return re.sub(r'[A-Za-z0-9_-]{60,}','[REDACTED OPAQUE VALUE]',value)
 
 def stage(name,args):
+    print(f"[{name}] starting", flush=True)
     try:
         result=subprocess.run(args,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=1800)
         code,output=result.returncode,result.stdout
@@ -33,6 +34,7 @@ def stage(name,args):
     status='passed' if code==0 else 'failed'
     if code and any(reason in output for reason in ('permission denied','ENOTFOUND','No module named','No such file')):
         status='blocked'
+    print(f"[{name}] {status}", flush=True)
     RESULTS.append({'stage':name,'status':status,'exit_code':code,'evidence':name+'.log'})
     for report in OUT.glob('*.xml'):
         report.write_text(redact(report.read_text()))

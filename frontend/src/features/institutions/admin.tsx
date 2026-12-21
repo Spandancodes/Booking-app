@@ -65,7 +65,7 @@ export function Administration({ platform = false }: { platform?: boolean }) {
                   m.roles.includes("institution_admin"),
               )
               .map((m) => (
-                <option key={m.institution_id}>
+                <option key={m.institution_id} value={m.institution_id}>
                   {m.institution_name || m.institution_id}
                 </option>
               ))}

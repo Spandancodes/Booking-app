@@ -1,5 +1,6 @@
 "use client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onExternalAccountChange } from "@/services/api";
 import { useEffect, useState } from "react";
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -16,14 +17,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     function restore(e: PageTransitionEvent) {
       if (e.persisted) reset();
     }
-    const channel =
-      typeof BroadcastChannel === "function"
-        ? new BroadcastChannel("campus-account-change")
-        : null;
-    channel?.addEventListener("message", reset);
+    const unsubscribe = onExternalAccountChange(reset);
     window.addEventListener("pageshow", restore);
     return () => {
-      channel?.close();
+      unsubscribe();
       window.removeEventListener("pageshow", restore);
     };
   }, [client]);

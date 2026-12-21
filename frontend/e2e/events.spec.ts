@@ -18,21 +18,27 @@ const sessions = new Map<
   Role,
   Awaited<ReturnType<BrowserContext["storageState"]>>
 >();
-test.beforeAll(async ({ browser }) => {
-  for (const role of roles) {
-    const context = await browser.newContext({ baseURL: process.env.E2E_URL });
-    try {
-      await login(
-        await context.newPage(),
-        role + "@example.org",
-        "acceptance-" + role + "-123",
-      );
-      sessions.set(role, await context.storageState());
-    } finally {
-      await context.close();
-    }
+// A failed Playwright test starts a fresh worker. Only sign in roles that
+// the remaining journeys actually need, keeping the real rate limit intact.
+async function sessionFor(page: Page, role: Role) {
+  const cached = sessions.get(role);
+  if (cached) return cached;
+  const context = await page.context().browser()!.newContext({
+    baseURL: process.env.E2E_URL,
+  });
+  try {
+    await login(
+      await context.newPage(),
+      role + "@example.org",
+      "acceptance-" + role + "-123",
+    );
+    const state = await context.storageState();
+    sessions.set(role, state);
+    return state;
+  } finally {
+    await context.close();
   }
-});
+}
 
 const contexts: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -44,7 +50,7 @@ async function actor(page: Page, role: Role) {
     .browser()!
     .newContext({
       baseURL: process.env.E2E_URL,
-      storageState: sessions.get(role),
+      storageState: await sessionFor(page, role),
     });
   contexts.push(context);
   return context.newPage();
@@ -63,7 +69,7 @@ async function create(
   multi = false,
   category = "Debates",
 ) {
-  await page.context().addCookies(sessions.get("producer")!.cookies);
+  await page.context().addCookies((await sessionFor(page, "producer")).cookies);
   const title = "Debate " + randomUUID().slice(0, 12);
   await page.goto("/organizer");
   await page.getByRole("link", { name: "Create event" }).click();
@@ -788,12 +794,21 @@ test("DISCOVERY-E2E-04 sport, date and location", async ({ page }) => {
     .getByLabel("From", { exact: true })
     .fill(new Date().toISOString().slice(0, 10));
   await student
-    .getByLabel("Category", { exact: true })
+    .getByRole("combobox", { name: "Category", exact: true })
     .selectOption({ label: "Sports tournaments" });
   await button(student, "Apply filters").click();
+  await expect(
+    student.getByRole("heading", { level: 1, name: "Sports tournaments", exact: true }),
+  ).toBeVisible();
   await expect(findEvent(student, "Varsity Cup")).toBeVisible();
   await preview(student, "sports");
-  await student.getByRole("link", { name: "Marathons", exact: true }).click();
+  await student
+    .locator(".domain-list")
+    .getByRole("link", { name: "Marathons", exact: true })
+    .click();
+  await expect(
+    student.getByRole("heading", { level: 1, name: "Marathons", exact: true }),
+  ).toBeVisible();
   await expect(findEvent(student, "City Run")).toBeVisible();
   await preview(student, "category");
 });
@@ -887,7 +902,7 @@ test("DISCOVERY-E2E-12 saved results isolated on account switch", async ({
 }) => {
   const student = await savePulse(page);
   await student.context().clearCookies();
-  await student.context().addCookies(sessions.get("partner")!.cookies);
+  await student.context().addCookies((await sessionFor(page, "partner")).cookies);
   await student.reload();
   await expect(student.getByText(/No events found/)).toBeVisible();
   await expect(findEvent(student, pulse)).toHaveCount(0);
@@ -900,7 +915,7 @@ test("DISCOVERY-E2E-13 mobile filters", async ({ page }) => {
   await student.getByLabel("Search events").fill("Python");
   await button(student, "Filters").click();
   await student
-    .getByLabel("Category", { exact: true })
+    .getByRole("combobox", { name: "Category", exact: true })
     .selectOption({ label: "Workshops" });
   await button(student, "Apply filters").click();
   await expect(findEvent(student, "Data Lab")).toBeVisible();

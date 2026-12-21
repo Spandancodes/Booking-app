@@ -11,11 +11,11 @@ it('targets the selected membership and refreshes its state after approval',asyn
  // Network boundary is mocked. Backend tenancy authorization is tested with PostgreSQL.
  vi.mocked(api).mockImplementation(async(path,method)=>{
   if(method==='POST'){status='active';return {message:'Approved'} as never;}
-  if(path==='/users/me/memberships')return [{institution_id:'college',roles:['institution_admin'],status:'active'}] as never;
+  if(path==='/users/me/memberships')return [{institution_id:'college',institution_name:'River College',roles:['institution_admin'],status:'active'}] as never;
   return [{id:'membership',institution_id:'college',user_id:'student',status}] as never;
  });
  render(<QueryClientProvider client={new QueryClient()}><Administration/></QueryClientProvider>);
- await screen.findByRole('option',{name:'college'});
+ expect((await screen.findByRole('option',{name:'River College'})).getAttribute('value')).toBe('college');
  fireEvent.change(screen.getByLabelText('Institution'),{target:{value:'college'}});
  fireEvent.click(await screen.findByRole('button',{name:'Approve'}));
  await screen.findByText('student: active');

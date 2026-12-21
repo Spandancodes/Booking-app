@@ -201,9 +201,14 @@ async def test_popularity_threshold(client, feed):
     events, _ = feed
     for i, actor in enumerate(("student", "other_student", "organizer")):
         await login(client, actor)
-        await client.put(f"{root}/me/saved/{events[0].id}", headers=csrf(client))
+        saved = await client.put(f"{root}/me/saved/{events[0].id}", headers=csrf(client))
+        assert saved.status_code == 200
         rows = await results(client, sort="trending")
-        assert len(rows) == int(i == 2) and "heat" not in str(rows)
+        assert [r["id"] for r in rows] == ([str(events[0].id)] if i == 2 else [])
+        # "Amphitheatre" contains "heat". Check the serialized field name.
+        import json
+
+        assert '"heat":' not in json.dumps(rows)
 
 
 @pytest.mark.parametrize(
@@ -218,6 +223,8 @@ async def test_ancestor_revocation(client, feed, visibility):
     async with Session.begin() as db:
         parent = await db.get(Event, events[0].id)
         child = await db.get(Event, events[1].id)
+        # A child must be entirely inside its parent before testing revocation.
+        child.start_at, child.end_at = parent.start_at, parent.end_at
         child.parent_event_id = parent.id
         if visibility == "adult_only":
             parent.program_config = {"audience": "adult_only"}

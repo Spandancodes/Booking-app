@@ -58,9 +58,13 @@ interests = Table(
 artists = edge("artist_followers", "artists")
 hosts = edge("institution_followers", "institutions")
 
-VECTOR = """setweight(to_tsvector('simple',title),'A') ||
-setweight(to_tsvector('simple',coalesce(short_description,'')),'C') ||
-setweight(to_tsvector('simple',coalesce(description,'')),'D')"""
+# SQLAlchemy reflects individual index expressions via pg_get_indexdef(..., true).
+# PostgreSQL groups the first two vectors before concatenating the third.
+VECTOR = (
+    "(setweight(to_tsvector('simple',title),'A') || "
+    "setweight(to_tsvector('simple',coalesce(short_description,'')),'C')) || "
+    "setweight(to_tsvector('simple',coalesce(description,'')),'D')"
+)
 LIVE = "status='published' AND visibility='public' AND (program_config->>'audience') IS DISTINCT FROM 'adult_only'"
 Index(
     "discovery_words",

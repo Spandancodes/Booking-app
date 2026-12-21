@@ -122,7 +122,8 @@ def statement(f, uid=None, clock=None):
         event_format,{DOMAIN},short_description,e.description)) @@ {words} or
         (length(:q)>=4 and word_similarity(:q,concat_ws(' ',title,c.names,a.names,i.name,i.city,{DOMAIN}))>=0.40))""")
         rank = f"""case when lower(title)=:q then 200 when lower(title) like :q || '%' then 100 else 0 end
-        + 30*ts_rank_cd(({VECTOR}),{words},32)
+        + case when ({VECTOR}) @@ {words} then 20 else 0 end
+        + 10*ts_rank_cd(({VECTOR}),{words},32)
         + 20*word_similarity(:q,coalesce(c.names,'')) + 16*word_similarity(:q,coalesce(a.names,''))
         + 12*greatest(word_similarity(:q,i.name),word_similarity(:q,coalesce(i.city,''))) + 10*word_similarity(:q,coalesce({DOMAIN},''))
         + 8*word_similarity(:q,title)"""

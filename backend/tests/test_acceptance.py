@@ -109,7 +109,8 @@ async def test_logout_revokes_family_and_clears_cookies(signed):
 
 async def test_session_owner_and_revocation(signed):
     rows=(await signed.get('/api/v1/users/me/sessions')).json()
-    assert len(rows)==1 and set(rows[0])=={'id','created_at','expires_at'}
+    assert len(rows)==1 and set(rows[0])=={'id','created_at','expires_at','current'}
+    assert rows[0]['current'] is True
     id=rows[0]['id']
     # A second user may not delete the first user's session.
     async with AsyncClient(transport=ASGITransport(app=app),base_url='http://test') as other:
@@ -190,7 +191,8 @@ async def test_migration_roundtrip_and_metadata(client):
     from app.db.base import Base
     async with engine.connect() as db:
         diffs=await db.run_sync(lambda c:compare_metadata(MigrationContext.configure(c),Base.metadata))
-    assert diffs==[]
+    # Keep schema drift visible with --assert=plain without including row data.
+    assert diffs==[], [(d[0],getattr(d[1],'name',None)) if isinstance(d,tuple) else 'column change' for d in diffs]
 
 async def test_smtp_failure_rolls_back_and_redacts_errors(client):
     app.state.test_smtp.side_effect=OSError('private SMTP context')

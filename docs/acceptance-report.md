@@ -1,6 +1,41 @@
 # Development acceptance evidence
 
-## Phase 3 • 17 December 2026
+## Mac acceptance and preview • 22 December 2026, 01:00 IST
+
+All 33 recorded acceptance stages passed, including regression, inventory, benchmark, audits, recovery and cleanup. The inventory records 334 backend, 61 frontend and 38 browser passes, 433 distinct cases including all 331 baseline cases. A separate preview run passed 12 of 13. The mobile test reached its gallery extension and failed during desktop combined search. Chromium can clear a search input on Escape when dismissing autocomplete. The updated handler prevents that default only while suggestions are displayed. The existing debounce test now checks both Escape behaviors. The gallery checks text retention and all three submitted filters before checking the first result.
+
+After this edit all 61 component tests, type checking, lint and production build passed locally. The 13 preview journeys were collected only. The full green run predates this change. The final gallery and port 3410 remain unverified. Partial real captures exist under .artifacts/phase-3-preview/. Rebuild the preview with ./scripts/phase3-preview.sh.
+
+## Mac run completed 22 December 2026 at 00:46 IST
+
+Acceptance remains pending. All 433 tests passed on the first pass (334 backend, 61 frontend, 38 browser). The repeat passed 334 backend, 61 frontend and 37 browser journeys. Only browser-regression failed among 32 recorded stages. Recovery and cleanup passed. The final inventory stage and preview did not run. DISCOVERY-E2E-04 matched two Marathons links before the sports view settled. The revised test waits for each category heading and scopes the link to category navigation. Typecheck, lint and collection of all 38 journeys passed after the edit. Live rerun required.
+
+## Completed Mac run • 22 December 2026, 00:36 IST
+
+**Acceptance failed.** Cleanup and recovery finished. Counting repeat passes only once, 427 of 433 passed. Backend 331/334, frontend 61/61 and browser 35/38. All API, security, database, concurrency and storage cases passed. Dependency audits, infrastructure checks and benchmark passed. Final inventory comparison was gated on green stages and did not run.
+
+Three migration cases reported schema drift for discovery_words. The actual reflected per-column expression groups the first two weighted vectors. Matching that grouping changed Alembic’s comparison from different to equal against both recorded PostgreSQL expressions. No migration changed. Discovery journeys 04 and 13 timed out locating Category. They now use the named combobox. E2E-05 received 429 after worker restarts repeated role logins. The setup now authenticates only the roles used in each worker. Limits remain enforced. These fixes postdate the Docker build. Native unit (152), component (61), lint, build and type checks passed. The 38 browser cases collected. Rebuild and rerun with ./scripts/test-acceptance.sh before preview.
+
+All 33 top results met their judgments and the six persona checks passed. Precision@5 was 0.28485 with missing slots scored as misses. Recall@10, MRR and NDCG@10 were each 1.0 on this small catalog. See [performance evidence](discovery-performance.md). No new live preview or gallery was produced.
+
+## Mac acceptance in progress • 22 December 2026, 00:20 IST
+
+The latest Mac reports supersede the earlier partial run. Backend XML shows 324 passes and 10 failures across 334 cases. Database, storage, unit and concurrency passed. API passed 32/33, security 87/93 and migration 3/6. The browser stage started after live-stack passed. Its first failure trace reached the membership request (201). No final browser report was available at this checkpoint. Port 3410 was closed.
+
+All six persona checks passed in test_personas. The 33-query run recorded Precision@5 0.28485, Recall@10 1.0, MRR 0.98485 and NDCG@10 0.98882. The diplomacy conference query ranked Ecology conference above Meridian MUN. These figures precede the scoring adjustment.
+
+Changed the institution selector to send an ID, reserved 20 of the 30 text points for matching all prefixes, asserted the current session field, corrected a false heat-key match on Amphitheatre and placed child fixtures within their parent interval. The earlier offline index comparison used the full DDL. SQLAlchemy uses the pretty-printed per-column expression, so the metadata now uses a single line and the migration test records that expression for diagnosis. Live schema parity is unresolved. The runner now prints stage starts. After edits, 152 backend units, 61 frontend tests, lint, typecheck and build passed locally. Rerun the isolated suite once the current process exits. Do not start overlapping suites. No preview or acceptance claim.
+
+## Phase 3 follow-up • 22 December 2026
+
+**Acceptance pending.** The Mac run advanced past Docker preflight. Its report showed 152 backend unit passes, a green frontend stage, 3 of 6 migration tests passing and 8 of 9 database tests passing. The API XML contained zero cases. The separate preview reported one setup failure and twelve unexecuted journeys. Do not treat these as results from a completed run.
+
+- The login sender opened a second BroadcastChannel object. The local provider could receive the account change and reload /login while routing to onboarding. The provider and API now share one channel. A new Vitest regression checks that a successful login leaves the current tab alone and the other tab receives the change, then checks the reverse direction.
+- The database test still enumerated the 0008 tables. Its exact set now includes the four new tables. The PostgreSQL round-trip XML recorded 34 tables at 0008 and 38 at 0009 including tracking, twice each. The preservation checks passed before the final Alembic check failed.
+- Comparing the recorded discovery_words expression with Alembic reproduced a difference in grouping, casts and line breaks. SQLAlchemy now renders matching metadata. The same offline comparison returned equal. No migration was edited. A fresh database run must confirm all three schema comparison failures are resolved.
+- Local rerun after fixes passed 152 backend units and 61 frontend tests, lint, typecheck and build. Inventory is now 433. Docker socket access remains denied here. The full regression, browser redirect, evaluations and preview remain unverified after these fixes.
+
+## Historical Phase 3 check • 17 December 2026
 
 **Phase 3 remains unaccepted.** 212 of 432 distinct tests passed locally. The standalone acceptance command stopped at Docker preflight. No PostgreSQL or browser journeys ran.
 

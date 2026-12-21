@@ -112,6 +112,10 @@ it("only requests the last debounced input", async () => {
   const calls = request.mock.calls.filter(([p]) => p.includes("suggestions"));
   expect(calls).toHaveLength(1);
   expect(calls[0][0]).toContain("q=robotics");
+  expect(fireEvent.keyDown(input, { key: "Escape" })).toBe(false);
+  expect(screen.queryByRole("list")).toBeNull();
+  expect(input).toHaveValue("robotics");
+  expect(fireEvent.keyDown(input, { key: "Escape" })).toBe(true);
 });
 it("opens filters, submits URL values and resets pagination", async () => {
   params.set("offset", "12");
@@ -120,7 +124,9 @@ it("opens filters, submits URL values and resets pagination", async () => {
   const toggle = screen.getByRole("button", { name: "Filters" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(toggle);
-  fireEvent.change(screen.getByLabelText("Category"), {
+  const category = screen.getByRole("combobox", { name: "Category" });
+  expect(category).toBe(screen.getByLabelText("Category"));
+  fireEvent.change(category, {
     target: { value: "tech" },
   });
   fireEvent.change(screen.getByLabelText("Host city"), {

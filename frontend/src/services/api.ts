@@ -1,3 +1,20 @@
+// BroadcastChannel excludes the sending object, not other objects in the same tab.
+// Share the provider's channel so a successful login cannot reload its own page.
+let accountChannel: BroadcastChannel | undefined;
+function accountChanges() {
+  if (typeof window === "undefined" || typeof BroadcastChannel !== "function") return;
+  return accountChannel ??= new BroadcastChannel("campus-account-change");
+}
+export function onExternalAccountChange(reset: () => void) {
+  const channel = accountChanges();
+  channel?.addEventListener("message", reset);
+  return () => {
+    channel?.removeEventListener("message", reset);
+    channel?.close();
+    if (accountChannel === channel) accountChannel = undefined;
+  };
+}
+
 let refreshing: Promise<void> | null = null;
 function csrf(){return document.cookie.split('; ').find(v=>v.startsWith('csrf_token='))?.slice(11)||'';}
 export class ApiError extends Error {constructor(public status:number,message:string){super(message);}}
@@ -25,10 +42,8 @@ export async function api<T=Record<string,unknown>>(path:string,method='GET',bod
  const data=await response.json().catch(()=>null);
  if(!response.ok)throw new ApiError(response.status,data?.error?.message||'Request failed. Please try again.');
  if(data===null)throw new ApiError(502,'Invalid server response. Please try again.');
- if(method==='POST'&&['/auth/login','/auth/logout','/users/me/change-password','/users/me/deactivate'].includes(path)&&typeof BroadcastChannel==='function'){
-  const channel=new BroadcastChannel('campus-account-change');
-  channel.postMessage('changed');
-  channel.close();
+ if(method==='POST'&&['/auth/login','/auth/logout','/users/me/change-password','/users/me/deactivate'].includes(path)){
+  accountChanges()?.postMessage('changed');
  }
  return data as T;
 }

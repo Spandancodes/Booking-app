@@ -111,11 +111,18 @@ export async function captureGallery(
       "Visible title suggestions for a partial MUN query.",
     );
     await student.getByLabel("Search events").press("Escape");
+    await expect(student.getByRole("list", { name: "Suggestions" })).toBeHidden();
+    await expect(student.getByLabel("Search events")).toHaveValue("Meridian");
     await student.getByLabel("Host city").fill("Pune");
     await student.getByRole("button", { name: "Filters", exact: true }).click();
     await student.getByLabel("Event format").selectOption("physical");
     await student.getByText("Apply filters").click();
-    await expect(student).toHaveURL(/event_format=physical/);
+    await expect(student).toHaveURL(
+      ({ searchParams }) =>
+        searchParams.get("q") === "Meridian" &&
+        searchParams.get("city") === "Pune" &&
+        searchParams.get("event_format") === "physical",
+    );
     await expect(cards(student)).toContainText("Meridian MUN");
     await shot(
       student,

@@ -234,6 +234,10 @@ async def test_discovery_migration_roundtrip(client, tenants, record_property):
                         "USING gin" in indexes[index] and "published" in indexes[index]
                     )
                     record_property(index, indexes[index])
+                record_property(
+                    "reflected_words",
+                    await conn.scalar(text("select pg_get_indexdef('discovery_words'::regclass, 1, true)")),
+                )
                 assert "gin_trgm_ops" in indexes["discovery_title"]
                 assert "setweight" in indexes["discovery_words"]
             # Compare the entire row multisets in memory without emitting private fields.

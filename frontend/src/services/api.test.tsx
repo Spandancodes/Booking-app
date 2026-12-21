@@ -1,5 +1,5 @@
 import {afterEach,it,expect,vi} from 'vitest';
-import {api} from './api';
+import {api, onExternalAccountChange} from './api';
 afterEach(()=>vi.restoreAllMocks());
 it('coordinates concurrent expired requests into one refresh',async()=>{
  document.cookie='csrf_token=old; path=/';
@@ -63,4 +63,24 @@ it('reuses a rotation completed by another tab while waiting for a lock',async()
   if(previous)Object.defineProperty(navigator,'locks',previous);
   else Reflect.deleteProperty(navigator,'locks');
  }
+});
+
+it('lets login navigate locally while invalidating other tabs in both directions', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+  const peer = new BroadcastChannel('campus-account-change');
+  const reset = vi.fn();
+  const unsubscribe = onExternalAccountChange(reset);
+  try {
+    const message = new Promise(resolve => {
+      peer.onmessage = event => resolve(event.data);
+    });
+    await api('/auth/login', 'POST', {});
+    expect(await message).toBe('changed');
+    expect(reset).not.toHaveBeenCalled();
+    peer.postMessage('changed');
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+  } finally {
+    unsubscribe();
+    peer.close();
+  }
 });

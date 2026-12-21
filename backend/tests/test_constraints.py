@@ -47,7 +47,8 @@ async def test_schema_inventory_and_column_contract(client):
     async with engine.connect() as db:
         def examine(connection):
             schema=inspect(connection)
-            assert set(schema.get_table_names())==expected|{'event_artists','stages','artist_performances','artists','genres','artist_genres','alembic_version','categories','venues','events','event_categories','event_approval_requests',
+            assert set(schema.get_table_names())==expected|{'saved_events','user_interests','artist_followers','institution_followers',
+                'event_artists','stages','artist_performances','artists','genres','artist_genres','alembic_version','categories','venues','events','event_categories','event_approval_requests',
                 'event_organizers','event_schedules','event_eligibility','event_allowed_institutions','event_media','event_invitations'}
             columns={c['name']:c for c in schema.get_columns('users')}
             assert columns['first_name']['nullable'] is False
